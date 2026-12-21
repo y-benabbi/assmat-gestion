@@ -328,9 +328,9 @@ class Pajemploi:
         self._maj(phase="connexion", message="Connexion à Pajemploi…")
         self.log("Ouverture de Pajemploi")
         page = self._page
-        # On vise directement la page des bulletins : déjà connectée, elle s'affiche et appelle l'API
-        # (autorisation captée, rien d'autre à charger) ; sinon Pajemploi renvoie vers la connexion.
-        page.goto(URL_BULLETINS, wait_until="domcontentloaded", timeout=60000)
+        # Toujours entrer par l'accueil Pajemploi : ouverte en premier, l'adresse des bulletins renvoie
+        # vers la page générique de urssaf.fr (« Sélectionner un compte »), même avec une session ouverte.
+        page.goto(URL_ACCUEIL, wait_until="domcontentloaded", timeout=60000)
         if not self._attendre_jeton(page):
             self._attendre_stable(page)
 
@@ -339,7 +339,6 @@ class Pajemploi:
                 self.log("Session déjà ouverte")
                 self._maj(phase="connecte", message="Connecté à Pajemploi.")
                 return
-            # Page d'accueil publique : chercher le bouton de connexion.
             self._cliquer_texte(page, r"se connecter|connexion|espace salari|mon espace")
             self._attendre_stable(page)
 

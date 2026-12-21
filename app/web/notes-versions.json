@@ -2,8 +2,9 @@
   {
     "version": "1.11.21",
     "date": "2026-12-21",
-    "titre": "Mises à jour plus rapides",
+    "titre": "Connexion à Pajemploi rétablie, mises à jour plus rapides",
     "nouveautes": [
+      "Connexion à Pajemploi réparée : depuis la version précédente, l'application restait bloquée sur la page « Se connecter » du site de l'Urssaf. Elle passe de nouveau par l'accueil Pajemploi et se connecte toute seule.",
       "Les mises à jour vont plus vite : l'application compare la version installée à la nouvelle et ne réinstalle que ce qui a changé. Le plus souvent, plus rien n'est téléchargé à part l'application elle-même.",
       "Le navigateur utilisé pour Pajemploi n'est retéléchargé et retesté que lorsqu'une nouvelle version en est nécessaire.",
       "« Installer.bat » revérifie toujours tout : c'est lui qu'il faut relancer pour réparer une installation."
