@@ -1,20 +1,22 @@
 [
   {
-    "version": "1.11.19",
+    "version": "1.11.20",
     "date": "2026-12-21",
-<<<<<<< HEAD
     "titre": "Vérification sur Pajemploi plus rapide",
     "nouveautes": [
       "« Vérifier sur Pajemploi » va plus vite : l'application ne parcourt plus les pages du site, elle ouvre seulement la page des bulletins le temps d'être autorisée, puis interroge directement Pajemploi.",
       "Les mois vérifiés il y a plus de trois mois sont retenus : ils ne sont plus redemandés, seuls les mois récents le sont. Le lien « Tout revérifier », sous les boutons, reprend tout l'historique si besoin.",
       "Tant que la fenêtre Pajemploi reste ouverte, vérifier à nouveau ne recharge aucune page."
-=======
+    ]
+  },
+  {
+    "version": "1.11.19",
+    "date": "2026-12-21",
     "titre": "Ouverture plus rapide",
     "nouveautes": [
       "L'application s'ouvre plus vite : au démarrage, elle ne charge plus que ce qu'affiche le tableau de bord. La lecture des photos se fait ensuite en arrière-plan, sans barre de chargement ; la ligne « photos à trier » apparaît dès que le nombre est connu.",
       "La rubrique Photos s'affiche tout de suite, sans second chargement : elle réutilise la lecture faite à l'ouverture, puis se met à jour discrètement.",
       "Les pages « À propos » et le dossier principal des Paramètres se préparent aussi en arrière-plan."
->>>>>>> origin/main
     ]
   },
   {
