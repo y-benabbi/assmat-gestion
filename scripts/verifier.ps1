@@ -1,5 +1,7 @@
 ﻿# Vérificateur : contrôle que tout est prêt et explique quoi faire sinon.
-param([switch]$SansPause)
+#   -Rapide  (fin d'une mise à jour où Chromium n'a pas changé) : ni test de démarrage de Chromium,
+#            ni recherche d'une version plus récente (on vient d'installer la dernière).
+param([switch]$SansPause, [switch]$Rapide)
 
 . (Join-Path $PSScriptRoot "commun.ps1")
 $ErrorActionPreference = "Continue"
@@ -21,12 +23,16 @@ $manquants = @("app\main.py", "app\pajemploi.py", "app\bibliotheque.py", "app\pa
     Where-Object { -not (Test-Path (Join-Path $Racine $_)) }
 if ($manquants) { Err "Fichiers manquants : $($manquants -join ', ')" $relancer }
 else { Ecrire-Ok "Tous les fichiers sont présents" }
-try {
-    $distante = (Invoke-WebRequest "https://raw.githubusercontent.com/y-benabbi/assmat-gestion/stable/VERSION?t=$([DateTime]::Now.Ticks)" -UseBasicParsing -TimeoutSec 10).Content.Trim()
-    if ($distante -and $version -and ([version]$distante -gt [version]$version)) {
-        Att "Nouvelle version disponible : $distante" "Lancez « Executables\Mettre a jour.bat »."
-    } else { Ecrire-Ok "Application à jour" }
-} catch { Att "Impossible de vérifier les mises à jour (Internet ?)" }
+if ($Rapide) {
+    Ecrire-Ok "Application à jour (mise à jour tout juste installée)"
+} else {
+    try {
+        $distante = (Invoke-WebRequest "https://raw.githubusercontent.com/y-benabbi/assmat-gestion/stable/VERSION?t=$([DateTime]::Now.Ticks)" -UseBasicParsing -TimeoutSec 10).Content.Trim()
+        if ($distante -and $version -and ([version]$distante -gt [version]$version)) {
+            Att "Nouvelle version disponible : $distante" "Lancez « Executables\Mettre a jour.bat »."
+        } else { Ecrire-Ok "Application à jour" }
+    } catch { Att "Impossible de vérifier les mises à jour (Internet ?)" }
+}
 
 Ecrire-Titre "Python"
 $python = Trouver-Python
@@ -37,18 +43,22 @@ if (Venv-Fonctionne) {
     $v = & $PythonVenv -c "import sys; print(sys.version.split()[0])"
     Ecrire-Ok "Environnement de l'application : Python $v"
 
-    $test = & $PythonVenv -c "import flask, playwright, keyring, pypdf, PIL, pillow_heif, imageio_ffmpeg, pypdfium2; print('ok')" 2>&1
-    if ("$test" -match "ok$") { Ecrire-Ok "Modules Flask, Playwright, Keyring, pypdf, Pillow, pillow-heif, imageio-ffmpeg et pypdfium2" }
+    if (Modules-Presents) { Ecrire-Ok "Modules Flask, Playwright, Keyring, pypdf, Pillow, pillow-heif, imageio-ffmpeg et pypdfium2" }
     else { Err "Modules Python manquants" $relancer }
 
     $test = & $PythonVenv -c "import tkinter; print('ok')" 2>&1
     if ("$test" -match "ok$") { Ecrire-Ok "Fenêtre de choix de dossier (tkinter)" }
     else { Att "tkinter absent : le bouton « Parcourir » ne marchera pas (saisir le chemin à la main)." }
 
-    $script = "from playwright.sync_api import sync_playwright`nwith sync_playwright() as p:`n b = p.chromium.launch(); b.close(); print('ok')"
-    $test = & $PythonVenv -c $script 2>&1
-    if ("$test" -match "ok$") { Ecrire-Ok "Navigateur Chromium fonctionnel" }
-    else { Err "Chromium ne démarre pas" $relancer }
+    if ($Rapide) {
+        if (Chromium-Present) { Ecrire-Ok "Navigateur Chromium présent (inchangé depuis la dernière vérification)" }
+        else { Err "Navigateur Chromium absent" $relancer }
+    } else {
+        $script = "from playwright.sync_api import sync_playwright`nwith sync_playwright() as p:`n b = p.chromium.launch(); b.close(); print('ok')"
+        $test = & $PythonVenv -c $script 2>&1
+        if ("$test" -match "ok$") { Ecrire-Ok "Navigateur Chromium fonctionnel" }
+        else { Err "Chromium ne démarre pas" $relancer }
+    }
 } else {
     Err "Environnement Python de l'application absent ou inutilisable" $relancer
 }
