@@ -3733,6 +3733,7 @@ function afficherBarreTri() {
     + (visibles.length < tous.length ? `<button type="button" class="lien autres-enfants" data-autres-enfants>Autre enfant…</button>` : "") : "";
   $("#consigne-tri").textContent = `${pluriel(choisies.length, "élément")} sélectionné${choisies.length > 1 ? "s" : ""}`;
   $("#ignorer").disabled = !choisies.length;
+  $("#supprimer-tri").disabled = !choisies.length;
   remplirActivites($("#activite-tri"), choisies.map((e) => (e.date || "").slice(0, 10)).filter(Boolean));
   majBoutonRanger();
   $("#barre-tri").classList.toggle("cache", !choisies.length);
@@ -3760,7 +3761,7 @@ function viderRangees() {
 
 // Clic sur le fond de la page (rien de cliquable dessous) : la sélection des photos est annulée. Pas quand ce clic sert
 // seulement à fermer un menu ouvert.
-const CLIC_UTILE = "button, a, input, select, textarea, label, summary, video, .vignette, .barre-photos, #editeur-rangees, .menu-contextuel, .visionneuse";
+const CLIC_UTILE = "button, a, input, select, textarea, label, summary, video, .vignette, .barre-photos, #editeur-rangees, .menu-contextuel, .visionneuse, .voile-fenetre";
 let menuOuvertAuClic = false;
 document.addEventListener("pointerdown", () => { menuOuvertAuClic = !!menuOuvert; }, true);
 document.addEventListener("click", (e) => {
@@ -3849,12 +3850,7 @@ function menuPhoto(v, { cle, numero, liste, sel, choisir }) {
 }
 
 async function supprimerPhotos(ids, aTrier, sel) {
-  const n = ids.length, une = n === 1;
-  const quoi = une ? "cette photo" : `ces ${n} photos`;
-  const detail = aTrier
-    ? `Le fichier d'origine est retiré de son dossier : s'il vient d'iCloud, ${une ? "il disparaît" : "ils disparaissent"} aussi d'iCloud et du téléphone.`
-    : `Toutes ${une ? "ses copies" : "leurs copies"} (dossier de chaque enfant, format d'origine) sont retirées du rangement.`;
-  if (!confirm(`Mettre ${quoi} à la Corbeille ?\n\n${detail}\n\nVous pourrez ${une ? "la" : "les"} récupérer depuis la Corbeille de Windows.`)) return;
+  if (!ids.length || !(await confirmerSuppression(ids, aTrier))) return;
   // Retirées de la page tout de suite ; le passage à la Corbeille suit.
   const enleve = new Set(ids);
   ids.forEach((x) => sel.delete(x));
@@ -3869,6 +3865,76 @@ async function supprimerPhotos(ids, aTrier, sel) {
     if (r.erreurs?.length) alert(`Certaines photos n'ont pas pu être supprimées :\n${r.erreurs.join("\n")}`);
   });
 }
+
+// Fenêtre de confirmation avant de supprimer : les photos concernées en grand et un avertissement bien visible.
+// Rend une promesse : vrai si l'utilisatrice confirme, faux si elle annule (bouton, croix, Échap, clic à côté).
+document.body.appendChild($("#fenetre-supprimer"));
+let confirmationSuppression = null;
+function confirmerSuppression(ids, aTrier) {
+  fermerSuppression(false);
+  const toutes = aTrier ? [...donneesPhotos.a_trier, ...donneesPhotos.hors_horaires, ...donneesPhotos.ignorees] : donneesPhotos.rangees;
+  const elements = ids.map((id) => toutes.find((e) => (aTrier ? e.cle : e.numero) === id)).filter(Boolean);
+  const n = ids.length, une = n === 1;
+  const videos = elements.filter((e) => e.genre === "video").length;
+  const quoi = videos === n ? (une ? "cette vidéo" : `ces ${n} vidéos`)
+    : videos ? `ces ${n} photos et vidéos` : (une ? "cette photo" : `ces ${n} photos`);
+  const telephone = aTrier && elements.some((e) => e.telephone);
+  $("#texte-titre-supprimer").textContent = `Supprimer ${quoi} ?`;
+  $("#alerte-titre-supprimer").textContent = "Attention : la suppression est irréversible.";
+  const ou = telephone ? "de votre téléphone (et d'iCloud) et de l'application"
+    : aTrier ? "de l'application" : "de l'application et du dossier de chaque enfant";
+  $("#alerte-texte-supprimer").textContent = `${quoi[0].toUpperCase() + quoi.slice(1)} ${une ? "sera effacée" : "seront effacées"} ${ou}.`
+    + (une ? " Vérifiez bien ci-dessous qu'il s'agit de la bonne avant de confirmer."
+      : " Vérifiez bien ci-dessous qu'il s'agit des bonnes avant de confirmer.");
+  $("#secours-supprimer").textContent = "En cas d'erreur, la Corbeille de Windows en garde une copie.";
+  $("#confirmer-supprimer").lastChild.textContent = une ? "Supprimer définitivement" : `Supprimer les ${n} définitivement`;
+  $("#grille-supprimer").classList.toggle("une", une);
+  $("#grille-supprimer").innerHTML = elements.map((e) => {
+    const src = `/api/photos/miniature?${e.apercu || (aTrier ? `cle=${e.cle}` : `numero=${e.numero}`)}`;
+    const quand = e.date ? new Date(e.date).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" }) : "";
+    const nom = e.nom || `${e.genre === "video" ? "Vidéo" : "Photo"} ${e.numero}`;
+    return `<figure class="photo-supprimer${e.genre === "video" ? " video" : ""}"><div class="cadre-photo">
+      <img alt="${echapper(nom)}" src="${src}" onload="this.classList.add('chargee')"
+        onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'sans-apercu',textContent:'Aperçu indisponible'}))">
+      ${e.genre === "video" ? `<span class="icone-video">${picto("video")}</span>` : ""}</div>
+      <figcaption>${echapper(quand || nom)}</figcaption></figure>`;
+  }).join("");
+  const fenetre = $("#fenetre-supprimer");
+  const source = document.activeElement;
+  fenetre.classList.remove("cache");
+  document.body.classList.add("fenetre-ouverte");
+  $(".cadre").inert = true;
+  // Le bouton « Annuler » a le focus : une touche Entrée par réflexe ne supprime rien.
+  $("#annuler-supprimer").focus();
+  return new Promise((resoudre) => { confirmationSuppression = { resoudre, source }; });
+}
+function fermerSuppression(oui) {
+  const c = confirmationSuppression;
+  if (!c) return false;
+  confirmationSuppression = null;
+  $("#fenetre-supprimer").classList.add("cache");
+  $("#grille-supprimer").innerHTML = "";
+  if ($("#fenetre-imprimer").classList.contains("cache")) {
+    document.body.classList.remove("fenetre-ouverte");
+    $(".cadre").inert = false;
+  }
+  if (c.source?.isConnected) c.source.focus({ preventScroll: true });
+  c.resoudre(oui);
+  return true;
+}
+$("#confirmer-supprimer").addEventListener("click", () => fermerSuppression(true));
+$("#annuler-supprimer").addEventListener("click", () => fermerSuppression(false));
+$("#fermer-supprimer").addEventListener("click", () => fermerSuppression(false));
+$("#fenetre-supprimer").addEventListener("pointerdown", (e) => { if (e.target === e.currentTarget) fermerSuppression(false); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && confirmationSuppression) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    fermerSuppression(false);
+  }
+}, true);
+$("#supprimer-tri").addEventListener("click", () => supprimerPhotos([...selTri], true, selTri));
+$("#supprimer-rangees").addEventListener("click", () => supprimerPhotos([...selRangees], false, selRangees));
 
 // Visionneuse : la photo en grand, flèches pour passer à la suivante, Échap pour fermer.
 let visionneuse = null;

@@ -231,6 +231,7 @@
             <span class="boutons">
               <button class="principal" id="ranger" data-picto="coche" disabled>Ranger</button>
               <button class="secondaire" id="ignorer">Ignorer</button>
+              <button class="secondaire supprimer-selection" id="supprimer-tri" data-picto="supprimer">Supprimer</button>
             </span>
           </div>
         </div>
@@ -244,6 +245,7 @@
               <button class="principal" id="imprimer-photos" data-picto="impression">Imprimer</button>
               <button class="secondaire" id="modifier-rangees" data-picto="modifier">Changer les enfants</button>
               <button class="secondaire" id="remettre-rangees" data-picto="annuler">Remettre à trier</button>
+              <button class="secondaire supprimer-selection" id="supprimer-rangees" data-picto="supprimer">Supprimer</button>
               <button class="secondaire cache" id="profil-rangees" data-picto="profil"><span>Photo de profil</span></button>
             </span>
           </div>
@@ -297,6 +299,33 @@
         </div>
       </div>
     </div>
+
+      <!-- Suppression : fenêtre qui montre les photos concernées et avertit qu'on ne peut pas annuler -->
+      <div class="voile-fenetre cache" id="fenetre-supprimer">
+        <div class="fenetre fenetre-supprimer" role="alertdialog" aria-modal="true" aria-labelledby="titre-supprimer"
+          aria-describedby="avertissement-supprimer" tabindex="-1">
+          <div class="tete-fenetre">
+            <h2 id="titre-supprimer"><span class="pic danger" data-picto="supprimer"></span><span id="texte-titre-supprimer"></span></h2>
+            <button type="button" class="fermer-panneau" id="fermer-supprimer" data-bulle="Fermer (Échap)" aria-label="Fermer"
+              data-picto="fermer"></button>
+          </div>
+          <div class="corps-supprimer">
+            <div class="alerte-supprimer" id="avertissement-supprimer">
+              <span data-picto="alerte"></span>
+              <div>
+                <strong id="alerte-titre-supprimer"></strong>
+                <p id="alerte-texte-supprimer"></p>
+              </div>
+            </div>
+            <div class="grille-supprimer" id="grille-supprimer"></div>
+            <p class="petit" id="secours-supprimer"></p>
+          </div>
+          <div class="pied-fenetre">
+            <button type="button" class="secondaire" id="annuler-supprimer">Annuler</button>
+            <button type="button" class="bouton-danger" id="confirmer-supprimer" data-picto="supprimer"><span></span></button>
+          </div>
+        </div>
+      </div>
   </section>
 
   <!-- ======================= ACTIVITÉS ======================= -->
