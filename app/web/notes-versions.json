@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.11.22",
+    "date": "2026-12-21",
+    "titre": "Bouton « Vérifier les mises à jour » en bas du menu",
+    "nouveautes": [
+      "Un bouton « Vérifier les mises à jour » se trouve tout en bas du menu de gauche, avec le numéro de la version installée.",
+      "Quand une nouvelle version existe, il se colore et propose de l'installer.",
+      "Sur un écran d'ordinateur, le menu reste en place quand on fait défiler la page : le bouton est toujours visible."
+    ]
+  },
+  {
     "version": "1.11.21",
     "date": "2026-12-21",
     "titre": "Connexion à Pajemploi rétablie, mises à jour plus rapides",
