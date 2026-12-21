@@ -3655,7 +3655,27 @@ async function afficherPhotos() {
 // `morceaux` = [{debut, html}] : `debut` (facultatif) ouvre une section qui contient une `.grille-photos`, `html` est
 // une fonction qui donne la vignette, ajoutée à la dernière grille. Après une action, au moins autant de vignettes qu'avant sont remises
 // (la page ne remonte pas toute seule).
+// Pas de tranche pendant que l'on tient la barre de défilement : la liste qui s'allonge raccourcit le curseur de la barre,
+// on tire alors plus bas pour continuer et, au-delà du bout de la barre, Windows remet la liste là où le geste a commencé
+// (tout en haut). La tranche attend que le bouton soit relâché.
 const TRANCHE_PHOTOS = 120;
+let barreTenue = false;
+const tranchesEnAttente = new Set();
+document.addEventListener("pointerdown", (e) => {
+  const el = e.target;
+  if (!(el instanceof Element) || e.button !== 0) return;
+  const r = el.getBoundingClientRect();
+  barreTenue = (el.scrollHeight > el.clientHeight && e.clientX >= r.left + el.clientLeft + el.clientWidth)
+    || (el.scrollWidth > el.clientWidth && e.clientY >= r.top + el.clientTop + el.clientHeight);
+}, true);
+const relacherBarre = () => {
+  if (!barreTenue) return;
+  barreTenue = false;
+  [...tranchesEnAttente].forEach((f) => f());
+  tranchesEnAttente.clear();
+};
+["pointerup", "pointercancel"].forEach((t) => document.addEventListener(t, relacherBarre, true));
+window.addEventListener("blur", relacherBarre);
 function rendreParTranches(conteneur, morceaux, vide) {
   conteneur._observateur?.disconnect();
   const deja = conteneur._rendus || 0;
@@ -3684,8 +3704,13 @@ function rendreParTranches(conteneur, morceaux, vide) {
   conteneur.appendChild(suite);
   ajouter(Math.max(TRANCHE_PHOTOS, deja));
   if (!suite.isConnected) return;
+  const tranche = () => {
+    if (!suite.isConnected) return;
+    if (barreTenue) tranchesEnAttente.add(tranche);
+    else ajouter(TRANCHE_PHOTOS);
+  };
   conteneur._observateur = new IntersectionObserver((entrees) => {
-    if (entrees.some((x) => x.isIntersecting)) ajouter(TRANCHE_PHOTOS);
+    if (entrees.some((x) => x.isIntersecting)) tranche();
   }, { rootMargin: "600px 0px" });
   conteneur._observateur.observe(suite);
 }
