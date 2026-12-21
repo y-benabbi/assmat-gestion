@@ -1,10 +1,12 @@
-"""Impression des bulletins de salaire : liste des bulletins rangés (avec leur nombre de pages) et assemblage
-des bulletins choisis en un seul PDF, montré en aperçu puis imprimé depuis la page.
+"""Impression des bulletins de salaire : liste des bulletins rangés (avec leur nombre de pages), image de chaque
+page pour l'aperçu (pypdfium2) et assemblage des bulletins choisis en un seul PDF, imprimé depuis la page.
 
-Rien n'est enregistré : le PDF assemblé est envoyé à la page et n'existe qu'en mémoire."""
+Rien n'est enregistré : images et PDF assemblé sont envoyés à la page et n'existent qu'en mémoire."""
 import io
 import logging
 import os
+import threading
+from collections import OrderedDict
 from pathlib import Path
 
 import bibliotheque
@@ -41,6 +43,55 @@ def bulletins(dossier: str) -> list:
                 liste.append({"famille": famille, "periode": periode, "chemin": chemin,
                               "nom": Path(chemin).stem, "pages": nombre_pages(chemin)})
     return liste
+
+
+def dans_dossier(chemin: str, dossier: str) -> bool:
+    """Vrai pour un PDF rangé dans le dossier des bulletins (aucun autre fichier n'est montré)."""
+    if not chemin or not dossier or not chemin.lower().endswith(".pdf"):
+        return False
+    try:
+        Path(chemin).resolve().relative_to(Path(dossier).resolve())
+    except (OSError, ValueError):
+        return False
+    return os.path.isfile(chemin)
+
+
+# Images des pages déjà dessinées (les plus récentes), et verrou : pdfium ne dessine qu'une page à la fois.
+LARGEURS = {"petite": 360, "grande": 1300}
+_images = OrderedDict()
+_verrou = threading.Lock()
+
+
+def image_page(chemin: str, page: int, taille: str = "petite"):
+    """Image JPEG d'une page d'un bulletin, ou None (page absente, fichier illisible, module pas encore installé)."""
+    try:
+        etat = os.stat(chemin)
+    except OSError:
+        return None
+    largeur = LARGEURS.get(taille, LARGEURS["petite"])
+    cle = (chemin, etat.st_mtime_ns, etat.st_size, page, largeur)
+    with _verrou:
+        if cle in _images:
+            _images.move_to_end(cle)
+            return _images[cle]
+        try:
+            import pypdfium2
+            document = pypdfium2.PdfDocument(chemin)
+            try:
+                if not 0 <= page < len(document):
+                    return None
+                feuille = document[page]
+                image = feuille.render(scale=largeur / feuille.get_width()).to_pil().convert("RGB")
+            finally:
+                document.close()
+            sortie = io.BytesIO()
+            image.save(sortie, "JPEG", quality=82)
+        except Exception:  # noqa: BLE001 — l'aperçu montre alors une page blanche avec le nom du bulletin
+            return None
+        _images[cle] = sortie.getvalue()
+        while len(_images) > 300:
+            _images.popitem(last=False)
+        return _images[cle]
 
 
 def assembler(chemins: list, dossier: str) -> tuple:

@@ -458,22 +458,25 @@ function choixCase(liste, titre) {
 }
 
 // ------------------------------------------------------------- impression des bulletins
-// Fenêtre « Imprimer des bulletins » : on choisit une période (derniers mois, de … à …, tout), une ou plusieurs familles
-// et l'ordre des pages ; chaque bulletin peut aussi être retiré à la main. Le serveur réunit les bulletins choisis en un
-// seul PDF (jamais enregistré), affiché en aperçu à droite et imprimé depuis cet aperçu.
-const imp = { bulletins: [], periode: "derniers", ordre: "famille", familles: new Set(), exclus: new Set(),
-  url: null, numero: 0, attente: null, minuterie: null, cleApercu: null, source: null };
+// Fenêtre « Imprimer des bulletins » : à gauche, la période (derniers mois, entre deux mois, tout), les familles et
+// l'ordre des pages ; à droite, l'aperçu : une miniature par page, dans l'ordre d'impression (image dessinée par le
+// serveur). Un clic sur une page la retire ou la remet ; la loupe l'agrandit. À l'impression, le serveur réunit les
+// bulletins gardés en un seul PDF (jamais enregistré), imprimé depuis un cadre invisible.
+const imp = { bulletins: [], periode: "derniers", ordre: "famille", mois: 3, familles: new Set(), exclus: new Set(),
+  url: null, source: null, grande: null };
 try {
   const p = JSON.parse(localStorage.getItem("impression-bulletins") || "{}");
   if (["derniers", "plage", "tout"].includes(p.periode)) imp.periode = p.periode;
   if (["famille", "mois"].includes(p.ordre)) imp.ordre = p.ordre;
-  if (p.mois > 0) $("#nb-derniers-mois").value = p.mois;
+  if (p.mois >= 1 && p.mois <= 120) imp.mois = Math.round(p.mois);
 } catch { /* rien */ }
 const retenirImpression = () => {
   try {
-    localStorage.setItem("impression-bulletins", JSON.stringify({ periode: imp.periode, ordre: imp.ordre, mois: +$("#nb-derniers-mois").value || 3 }));
+    localStorage.setItem("impression-bulletins", JSON.stringify({ periode: imp.periode, ordre: imp.ordre, mois: imp.mois }));
   } catch { /* rien */ }
 };
+// La fenêtre est posée directement dans la page : pendant qu'elle est ouverte, le reste (.cadre) est inactif.
+document.body.appendChild($("#fenetre-imprimer"));
 
 const nomMoisImpression = (periode, majuscule = false) => {
   const t = `${MOIS_LONGS[+periode.slice(5, 7) - 1]} ${periode.slice(0, 4)}`;
@@ -498,9 +501,8 @@ function bornesImpression() {
   if (!periodes.length || imp.periode === "tout") return { debut: null, fin: null };
   if (imp.periode === "derniers") {
     // Les X derniers mois jusqu'au plus récent bulletin rangé (celui du mois en cours n'existe souvent pas encore).
-    const n = Math.max(1, Math.min(120, Math.round(+$("#nb-derniers-mois").value) || 1));
     const fin = periodes.at(-1);
-    return { debut: decalerMois(fin, n - 1), fin };
+    return { debut: decalerMois(fin, imp.mois - 1), fin };
   }
   let debut = $("#imprimer-debut").value || null, fin = $("#imprimer-fin").value || null;
   if (debut && fin && debut > fin) [debut, fin] = [fin, debut];
@@ -517,54 +519,63 @@ function choisisImpression() {
     : cmp(a, b) || a.periode.localeCompare(b.periode) || a.nom.localeCompare(b.nom, "fr"));
 }
 
+const videApercu = (nom, texte) => `<div class="vide-apercu">${picto(nom)}<p>${texte}</p></div>`;
+
 async function ouvrirImpression() {
   imp.source = document.activeElement;
   imp.exclus.clear();
   $("#fenetre-imprimer").classList.remove("cache");
   document.body.classList.add("fenetre-ouverte");
-  $("#fermer-imprimer").focus();
-  $("#liste-imprimer").innerHTML = attenteHtml("Recherche des bulletins dans votre dossier…");
+  $(".cadre").inert = true;
+  $("#fenetre-imprimer .fenetre").focus();
   $("#familles-imprimer").innerHTML = "";
+  $("#pages-imprimer").innerHTML = attenteHtml("Recherche des bulletins dans votre dossier…");
   let r;
   try {
     r = await api("impression/bulletins");
   } catch (e) {
-    $("#liste-imprimer").innerHTML = `<p class="petit">${echapper(e.message)}</p>`;
+    $("#pages-imprimer").innerHTML = videApercu("introuvable", echapper(e.message));
     return;
   }
   imp.bulletins = r.bulletins || [];
+  imp.configure = r.configure;
   // Par défaut, toutes les familles qui ont un bulletin dans les 6 derniers mois (sinon toutes).
   const recentes = new Set(imp.bulletins.filter((b) => b.periode >= limiteRecente()).map((b) => b.famille));
   imp.familles = recentes.size ? recentes : new Set(imp.bulletins.map((b) => b.famille));
+  // « Entre deux mois » : tous les mois du premier au dernier bulletin, en toutes lettres ; par défaut, les 12 derniers.
   const periodes = imp.bulletins.map((b) => b.periode).sort();
-  if (periodes.length && !$("#imprimer-fin").value) {
-    $("#imprimer-fin").value = periodes.at(-1);
-    $("#imprimer-debut").value = decalerMois(periodes.at(-1), 11) < periodes[0] ? periodes[0] : decalerMois(periodes.at(-1), 11);
-  }
-  if (!r.configure || !imp.bulletins.length) {
-    $("#vide-apercu").innerHTML = `${picto("bulletin")}<p>${r.configure ? "Aucun bulletin rangé dans le dossier pour l'instant."
-      : "Choisissez d'abord le dossier principal dans « Paramètres »."}</p>`;
+  if (periodes.length) {
+    const mois = [];
+    for (let m = periodes.at(-1); m >= periodes[0]; m = decalerMois(m, 1)) mois.push(m);
+    const options = mois.map((m) => `<option value="${m}">${nomMoisImpression(m, true)}</option>`).join("");
+    const garder = (select, defaut) => {
+      const avant = select.value;
+      select.innerHTML = options;
+      select.value = mois.includes(avant) ? avant : defaut;
+    };
+    garder($("#imprimer-debut"), mois[Math.min(11, mois.length - 1)]);
+    garder($("#imprimer-fin"), mois[0]);
   }
   rendreImpression();
 }
 
 function fermerImpression() {
   if ($("#fenetre-imprimer").classList.contains("cache")) return;
+  fermerGrandePage();
   $("#fenetre-imprimer").classList.add("cache");
   document.body.classList.remove("fenetre-ouverte");
-  clearTimeout(imp.minuterie);
-  imp.numero++;
+  $(".cadre").inert = false;
   if (imp.url) URL.revokeObjectURL(imp.url);
   imp.url = null;
-  imp.cleApercu = null;
-  $("#apercu-imprimer").removeAttribute("src");
-  $("#vide-apercu").innerHTML = "";
-  $("#vide-apercu").classList.remove("cache");
+  $("#cadre-impression").removeAttribute("src");
+  $("#pages-imprimer").innerHTML = "";
   imp.source?.focus?.();
 }
 
 function rendreImpression() {
   const bornes = bornesImpression();
+  const rien = !imp.bulletins.length;
+  $("#fenetre-imprimer .choix-impression").classList.toggle("cache", rien);
   // Période : boutons, réglage affiché, phrase qui dit ce qui est pris.
   $$("#fenetre-imprimer [data-periode]").forEach((b) => {
     const oui = b.dataset.periode === imp.periode;
@@ -572,28 +583,34 @@ function rendreImpression() {
     b.setAttribute("aria-checked", String(oui));
   });
   $$("#fenetre-imprimer [data-reglage]").forEach((d) => d.classList.toggle("cache", d.dataset.reglage !== imp.periode));
-  $$("#fenetre-imprimer [data-imp-mois]").forEach((b) => b.classList.toggle("actif", +b.dataset.impMois === +$("#nb-derniers-mois").value));
+  const raccourci = $$("#fenetre-imprimer [data-imp-mois]").map((b) => {
+    const oui = +b.dataset.impMois === imp.mois;
+    b.classList.toggle("actif", oui);
+    b.setAttribute("aria-pressed", String(oui));
+    return oui;
+  }).some(Boolean);
+  const autre = $("#nb-derniers-mois");
+  autre.classList.toggle("actif", !raccourci);
+  if (document.activeElement !== autre) autre.value = raccourci ? "" : imp.mois;
   $$("#fenetre-imprimer [data-ordre]").forEach((b) => {
     const oui = b.dataset.ordre === imp.ordre;
     b.classList.toggle("actif", oui);
     b.setAttribute("aria-checked", String(oui));
   });
   const { debut, fin } = bornes;
-  $("#resume-periode").textContent = !imp.bulletins.length ? ""
-    : imp.periode === "tout" ? "Tous les bulletins rangés dans le dossier."
-      : debut && fin ? (debut === fin ? `Bulletins ${deMois(debut)}.` : `Bulletins ${deMois(debut)} à ${nomMoisImpression(fin)}.`)
-        : debut ? `Bulletins depuis ${nomMoisImpression(debut)}.` : fin ? `Bulletins jusqu'à ${nomMoisImpression(fin)}.` : "Toutes les dates.";
+  $("#resume-periode").textContent = imp.periode === "tout" ? "Tous les bulletins rangés dans le dossier."
+    : !debut || !fin ? "" : debut === fin ? `Bulletins ${deMois(debut)}.` : `Bulletins ${deMois(debut)} à ${nomMoisImpression(fin)}.`;
 
   // Familles : une pastille par famille, avec le nombre de bulletins de la période.
   const familles = [...new Set(imp.bulletins.map((b) => b.famille))].sort((a, b) => a.localeCompare(b, "fr"));
   $("#familles-imprimer").innerHTML = familles.map((f) => {
     const n = imp.bulletins.filter((b) => b.famille === f && dansPeriode(b, bornes)).length;
-    const oui = imp.familles.has(f);
-    return `<button type="button" class="puce-famille${n ? "" : " sans"}" aria-pressed="${oui}" data-imp-famille="${echapper(f)}"
-      title="${n ? `${n} bulletin${n > 1 ? "s" : ""} sur la période` : "Aucun bulletin sur la période"}">${picto("coche")}<span>${echapper(f)}</span><small>${n}</small></button>`;
+    return `<button type="button" class="puce-famille${n ? "" : " sans"}" aria-pressed="${imp.familles.has(f)}" data-imp-famille="${echapper(f)}"
+      aria-label="${echapper(f)} : ${n ? pluriel(n, "bulletin") : "aucun bulletin"} sur la période">${picto("coche")}<span>${echapper(f)}</span><small>${n}</small></button>`;
   }).join("");
+  $("#liens-familles-imprimer").classList.toggle("cache", familles.length < 3);
 
-  // Liste des bulletins pris (cases à décocher pour en retirer un), groupés par famille ou par mois.
+  // Aperçu : une miniature par page, groupées par famille ou par mois, dans l'ordre d'impression.
   const choisis = choisisImpression();
   const groupes = [];
   choisis.forEach((b) => {
@@ -601,95 +618,102 @@ function rendreImpression() {
     if (groupes.at(-1)?.cle !== cle) groupes.push({ cle, titre: imp.ordre === "mois" ? nomMoisImpression(b.periode, true) : b.famille, liste: [] });
     groupes.at(-1).liste.push(b);
   });
-  $("#liste-imprimer").innerHTML = !imp.bulletins.length ? ""
-    : groupes.length ? groupes.map((g) => `<div class="groupe-impression"><p class="titre-groupe-impression">${echapper(g.titre)}</p>
-      ${g.liste.map((b) => {
-        const precision = precisionBulletin(b);
-        const libelle = (imp.ordre === "mois" ? b.famille : nomMoisImpression(b.periode, true)) + (precision ? ` (${precision})` : "");
-        return `<label class="case-a-cocher ligne-impression" title="${echapper(b.chemin)}"><input type="checkbox" data-chemin="${echapper(b.chemin)}"
-          ${imp.exclus.has(b.chemin) ? "" : "checked"}><span>${echapper(libelle)}</span>${b.pages > 1 ? `<small>${b.pages} pages</small>` : ""}</label>`;
-      }).join("")}</div>`).join("")
-      : `<p class="petit">Aucun bulletin pour ces familles sur cette période.</p>`;
+  const zone = $("#pages-imprimer"), defilement = zone.scrollTop;
+  zone.innerHTML = rien ? videApercu("bulletin", imp.configure ? "Aucun bulletin n'est encore rangé dans le dossier."
+    : "Choisissez d'abord le dossier principal dans « Paramètres ».")
+    : !imp.familles.size ? videApercu("famille", "Choisissez au moins une famille : ses bulletins s'affichent ici.")
+      : !groupes.length ? videApercu("bulletin", "Aucun bulletin pour ces familles sur cette période.")
+        : groupes.map((g) => `<section class="groupe-pages"><h3>${echapper(g.titre)}
+          <span class="compte-onglet">${pluriel(g.liste.length, "bulletin")}</span></h3><div class="grille-pages">${g.liste.map((b) => {
+          const precision = precisionBulletin(b);
+          const legende = (imp.ordre === "mois" ? b.famille : nomMoisImpression(b.periode, true)) + (precision ? ` (${precision})` : "");
+          const nom = `${b.famille}, ${nomMoisImpression(b.periode)}${precision ? `, ${precision}` : ""}`;
+          const garde = !imp.exclus.has(b.chemin);
+          return Array.from({ length: b.pages || 1 }, (_, i) => {
+            const page = b.pages > 1 ? ` · ${i + 1}/${b.pages}` : "";
+            return `<div class="page-impression${garde ? "" : " retiree"}">
+              <button type="button" class="feuille" data-chemin="${echapper(b.chemin)}" aria-pressed="${garde}"
+                aria-label="${echapper(nom)}${page} : ${garde ? "sera imprimée, cliquer pour la retirer" : "retirée, cliquer pour la remettre"}">
+                <img loading="lazy" alt="" src="/api/impression/page?chemin=${encodeURIComponent(b.chemin)}&page=${i}"
+                  onload="this.classList.add('chargee')" onerror="this.remove()">
+                <span class="coche-vignette">${picto("coche")}</span>
+                <span class="mention-retiree">Retirée</span></button>
+              <button type="button" class="loupe" data-agrandir="${echapper(b.chemin)}" data-page="${i}" data-nom="${echapper(nom + page)}"
+                data-bulle="Agrandir" aria-label="Agrandir ${echapper(nom)}${page}">${picto("recherche")}</button>
+              <p>${echapper(legende)}${page}</p></div>`;
+          }).join("");
+        }).join("")}</div></section>`).join("");
+  zone.scrollTop = defilement;
 
   // Compte des pages et bouton.
   const retenus = choisis.filter((b) => !imp.exclus.has(b.chemin));
   const pages = retenus.reduce((s, b) => s + (b.pages || 1), 0);
   const nbFamilles = new Set(retenus.map((b) => b.famille)).size;
-  $("#nb-choisis-imprimer").textContent = choisis.length ? `${retenus.length} sur ${choisis.length}` : "";
-  $("#nb-pages-imprimer").textContent = `${pages} page${pages > 1 ? "s" : ""}`;
+  const retires = choisis.length - retenus.length;
+  $("#nb-pages-imprimer").textContent = pages ? pluriel(pages, "page") : "Aucune page";
   $("#detail-imprimer").textContent = retenus.length
-    ? `${retenus.length} bulletin${retenus.length > 1 ? "s" : ""} · ${nbFamilles} famille${nbFamilles > 1 ? "s" : ""}` : "";
+    ? `${pluriel(retenus.length, "bulletin")} · ${pluriel(nbFamilles, "famille")}${retires ? ` · ${retires} retiré${retires > 1 ? "s" : ""}` : ""}` : "";
+  $("#aide-apercu").classList.toggle("cache", !choisis.length);
+  $("#remettre-imprimer").classList.toggle("cache", !retires);
   const bouton = $("#lancer-impression");
   bouton.disabled = !retenus.length;
-  bouton.lastChild.textContent = retenus.length ? `Imprimer ${pages} page${pages > 1 ? "s" : ""}` : "Imprimer";
-  $("#avis-imprimer").textContent = "";
-  programmerApercu(retenus.map((b) => b.chemin));
+  bouton.lastChild.textContent = retenus.length ? `Imprimer ${pluriel(pages, "page")}` : "Imprimer";
+  $("#avis-imprimer").innerHTML = "";
 }
 
-// Aperçu : le PDF est réassemblé peu après le dernier changement (pas à chaque frappe).
-function programmerApercu(chemins) {
-  const cle = chemins.join("\n");
-  if (cle === imp.cleApercu) return;
-  imp.cleApercu = cle;
-  clearTimeout(imp.minuterie);
-  const numero = ++imp.numero;
-  const cadre = $("#apercu-imprimer"), vide = $("#vide-apercu");
-  if (!chemins.length) {
-    imp.attente = null;
-    if (imp.bulletins.length) vide.innerHTML = `${picto("bulletin")}<p>Choisissez une période et au moins une famille : l'aperçu s'affiche ici.</p>`;
-    vide.classList.remove("cache");
-    return;
-  }
-  if (!imp.url) { vide.innerHTML = attenteHtml("Préparation de l'aperçu…"); vide.classList.remove("cache"); }
-  cadre.parentElement.classList.add("en-cours");
-  imp.attente = new Promise((resolu) => {
-    imp.minuterie = setTimeout(async () => {
-      try {
-        const r = await suivreChargement(fetch("/api/impression/bulletins", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chemins }),
-        }), "Préparation de l'aperçu…");
-        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erreur || r.statusText);
-        const pdf = await r.blob();
-        if (numero !== imp.numero) return resolu(false);
-        if (imp.url) URL.revokeObjectURL(imp.url);
-        imp.url = URL.createObjectURL(pdf);
-        await new Promise((charge) => {
-          cadre.onload = () => charge();
-          cadre.src = imp.url + "#toolbar=0&navpanes=0&view=FitH";
-          setTimeout(charge, 4000);   // aperçu lent : on n'attend pas indéfiniment
-        });
-        if (numero !== imp.numero) return resolu(false);
-        vide.classList.add("cache");
-        const illisibles = +r.headers.get("X-Illisibles") || 0;
-        $("#avis-imprimer").textContent = illisibles
-          ? `${illisibles} bulletin${illisibles > 1 ? "s ne peuvent" : " ne peut"} pas être lu${illisibles > 1 ? "s" : ""} : il${illisibles > 1 ? "s sont" : " est"} laissé${illisibles > 1 ? "s" : ""} de côté.` : "";
-        resolu(true);
-      } catch (e) {
-        if (numero === imp.numero) {
-          vide.innerHTML = `${picto("introuvable")}<p>L'aperçu n'a pas pu être préparé : ${echapper(e.message)}</p>`;
-          vide.classList.remove("cache");
-        }
-        resolu(false);
-      } finally {
-        if (numero === imp.numero) cadre.parentElement.classList.remove("en-cours");
-      }
-    }, 300);
-  });
+// Page agrandie, par-dessus l'aperçu (Échap ou « Retour » la referme).
+function voirGrandePage(bouton) {
+  imp.grande = bouton;
+  $("#titre-grande-page").textContent = bouton.dataset.nom;
+  const image = $("#image-grande-page");
+  image.classList.remove("chargee");
+  image.src = `/api/impression/page?chemin=${encodeURIComponent(bouton.dataset.agrandir)}&page=${bouton.dataset.page}&taille=grande`;
+  $("#grande-page").classList.remove("cache");
+  $("#fermer-grande-page").focus();
+}
+function fermerGrandePage() {
+  if (!imp.grande) return false;
+  $("#grande-page").classList.add("cache");
+  $("#image-grande-page").removeAttribute("src");
+  const source = $(`#pages-imprimer [data-agrandir="${CSS.escape(imp.grande.dataset.agrandir)}"][data-page="${imp.grande.dataset.page}"]`);
+  imp.grande = null;
+  source?.focus();
+  return true;
 }
 
+// Impression : le serveur réunit les bulletins gardés en un seul PDF, chargé dans un cadre invisible puis imprimé
+// (fenêtre d'impression habituelle). Un lien permet d'ouvrir le PDF à part si elle n'apparaît pas.
 async function lancerImpression() {
-  const bouton = $("#lancer-impression");
-  const retablir = boutonOccupe(bouton, "Préparation…");
-  let pret = false;
-  try { pret = await imp.attente; } finally { retablir(); }
-  if (!pret || !imp.url) return;
-  // L'aperçu est le PDF lui-même : on imprime son cadre (fenêtre d'impression de Windows/Edge).
+  const chemins = choisisImpression().filter((b) => !imp.exclus.has(b.chemin)).map((b) => b.chemin);
+  if (!chemins.length) return;
+  const avis = $("#avis-imprimer");
+  const retablir = boutonOccupe($("#lancer-impression"), "Préparation…");
   try {
-    const fenetre = $("#apercu-imprimer").contentWindow;
-    fenetre.focus();
-    fenetre.print();
-  } catch {
-    window.open(imp.url, "_blank");   // repli : le PDF s'ouvre à part, avec son bouton Imprimer
+    const r = await suivreChargement(fetch("/api/impression/bulletins", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chemins }),
+    }), "Préparation de l'impression…");
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erreur || r.statusText);
+    const illisibles = +r.headers.get("X-Illisibles") || 0;
+    if (imp.url) URL.revokeObjectURL(imp.url);
+    imp.url = URL.createObjectURL(await r.blob());
+    const cadre = $("#cadre-impression");
+    await new Promise((charge) => {
+      cadre.onload = () => setTimeout(charge, 300);
+      cadre.src = imp.url;
+      setTimeout(charge, 4000);   // on n'attend pas indéfiniment
+    });
+    let imprime = true;
+    try { cadre.contentWindow.focus(); cadre.contentWindow.print(); } catch { imprime = false; }
+    if (!imprime) window.open(imp.url, "_blank");
+    avis.innerHTML = (illisibles ? `${illisibles > 1 ? `${illisibles} bulletins illisibles ont été laissés` : "Un bulletin illisible a été laissé"} de côté. ` : "")
+      + (imprime ? `La fenêtre d'impression ne s'ouvre pas ? <button type="button" class="lien" id="ouvrir-pdf-impression">Ouvrir le document à imprimer</button>`
+        : "Le document s'est ouvert à part : imprimez-le depuis sa fenêtre.");
+  } catch (e) {
+    avis.textContent = `L'impression n'a pas pu être préparée : ${e.message}`;
+  } finally {
+    retablir();
+    const pages = choisisImpression().filter((b) => !imp.exclus.has(b.chemin)).reduce((s, b) => s + (b.pages || 1), 0);
+    $("#lancer-impression").lastChild.textContent = `Imprimer ${pluriel(pages, "page")}`;
   }
 }
 
@@ -697,38 +721,53 @@ $("#imprimer-bulletins").addEventListener("click", ouvrirImpression);
 $("#fermer-imprimer").addEventListener("click", fermerImpression);
 $("#annuler-imprimer").addEventListener("click", fermerImpression);
 $("#lancer-impression").addEventListener("click", lancerImpression);
+$("#fermer-grande-page").addEventListener("click", fermerGrandePage);
 // Clic sur le voile autour de la fenêtre : elle se ferme.
 $("#fenetre-imprimer").addEventListener("pointerdown", (e) => { if (e.target === e.currentTarget) fermerImpression(); });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$("#fenetre-imprimer").classList.contains("cache") && !document.querySelector(".menu-contextuel")) {
-    e.preventDefault();
-    fermerImpression();
-  }
+  if (e.key !== "Escape" || $("#fenetre-imprimer").classList.contains("cache")) return;
+  e.preventDefault();
+  if (!fermerGrandePage()) fermerImpression();
 });
 $("#fenetre-imprimer").addEventListener("click", (e) => {
-  const periode = e.target.closest("[data-periode]"), ordre = e.target.closest("[data-ordre]");
-  const mois = e.target.closest("[data-imp-mois]"), famille = e.target.closest("[data-imp-famille]");
-  if (periode) imp.periode = periode.dataset.periode;
-  else if (ordre) imp.ordre = ordre.dataset.ordre;
-  else if (mois) { $("#nb-derniers-mois").value = mois.dataset.impMois; imp.periode = "derniers"; }
+  const trouve = (s) => e.target.closest(s);
+  const periode = trouve("[data-periode]"), ordre = trouve("[data-ordre]"), mois = trouve("[data-imp-mois]");
+  const famille = trouve("[data-imp-famille]"), feuille = trouve(".feuille"), loupe = trouve("[data-agrandir]");
+  if (loupe) return voirGrandePage(loupe);
+  if (trouve("#ouvrir-pdf-impression")) return void (imp.url && window.open(imp.url, "_blank"));
+  let cible = null;      // élément à qui rendre le focus après le nouvel affichage
+  if (periode) { imp.periode = periode.dataset.periode; cible = `[data-periode="${imp.periode}"]`; }
+  else if (ordre) { imp.ordre = ordre.dataset.ordre; cible = `[data-ordre="${imp.ordre}"]`; }
+  else if (mois) { imp.mois = +mois.dataset.impMois; cible = `[data-imp-mois="${imp.mois}"]`; }
   else if (famille) {
     const f = famille.dataset.impFamille;
     if (imp.familles.has(f)) imp.familles.delete(f); else imp.familles.add(f);
-  } else if (e.target.closest("#toutes-familles-imprimer")) imp.familles = new Set(imp.bulletins.map((b) => b.famille));
-  else if (e.target.closest("#aucune-famille-imprimer")) imp.familles.clear();
+    cible = `[data-imp-famille="${CSS.escape(f)}"]`;
+  } else if (feuille) {
+    const chemin = feuille.dataset.chemin;
+    if (imp.exclus.has(chemin)) imp.exclus.delete(chemin); else imp.exclus.add(chemin);
+    cible = `.feuille[data-chemin="${CSS.escape(chemin)}"]`;
+  } else if (trouve("#toutes-familles-imprimer")) imp.familles = new Set(imp.bulletins.map((b) => b.famille));
+  else if (trouve("#aucune-famille-imprimer")) imp.familles.clear();
+  else if (trouve("#remettre-imprimer")) imp.exclus.clear();
   else return;
   retenirImpression();
   rendreImpression();
+  if (cible) $(`#fenetre-imprimer ${cible}`)?.focus({ preventScroll: true });
 });
 $("#fenetre-imprimer").addEventListener("change", (e) => {
-  const chemin = e.target.dataset?.chemin;
-  if (chemin !== undefined) {
-    if (e.target.checked) imp.exclus.delete(chemin); else imp.exclus.add(chemin);
-  } else if (!e.target.matches("#nb-derniers-mois, #imprimer-debut, #imprimer-fin")) return;
+  if (!e.target.matches("#imprimer-debut, #imprimer-fin")) return;
+  rendreImpression();
+});
+// Autre nombre de mois que les raccourcis.
+$("#nb-derniers-mois").addEventListener("input", (e) => {
+  const n = Math.round(+e.target.value);
+  if (!(n >= 1 && n <= 120)) return;
+  imp.mois = n;
   retenirImpression();
   rendreImpression();
 });
-$("#nb-derniers-mois").addEventListener("input", () => { if (+$("#nb-derniers-mois").value > 0) rendreImpression(); });
+$("#nb-derniers-mois").addEventListener("blur", rendreImpression);
 
 // Menu contextuel (ouvert par un clic) : liste d'actions avec pictogramme, sous l'élément cliqué ;
 // fermé par Échap, un clic ailleurs, le défilement ou le choix d'une action.

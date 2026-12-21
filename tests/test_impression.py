@@ -48,6 +48,16 @@ abime.write_bytes(b"pas un pdf")
 contenu, pages, illisibles = impression.assembler([str(abime), liste[0]["chemin"]], str(dossier))
 assert pages == 1 and illisibles == [abime.name], illisibles
 
+# Aperçu : image JPEG d'une page, rien pour une page absente ; seuls les PDF du dossier sont montrés.
+image = impression.image_page(liste[1]["chemin"], 1)
+assert image and image[:2] == b"\xff\xd8", "image de la page attendue"
+assert impression.image_page(liste[1]["chemin"], 1) is image, "image gardée en mémoire"
+assert impression.image_page(liste[1]["chemin"], 2) is None and impression.image_page(str(abime), 0) is None
+assert impression.dans_dossier(liste[0]["chemin"], str(dossier))
+assert not impression.dans_dossier(str(dehors), str(dossier))
+assert not impression.dans_dossier(str(dossier / ".." / "autre.pdf"), str(dossier))
+assert not impression.dans_dossier(liste[0]["chemin"], "")
+
 # Rien d'imprimable : erreur claire.
 try:
     impression.assembler([str(dehors)], str(dossier))

@@ -21,7 +21,7 @@ app/                 code Python (lancé par app/main.py)
   main.py            serveur Flask, routes /api/*, ouverture du navigateur
   pajemploi.py       pilotage de Pajemploi avec Playwright (un seul fil dédié + file de commandes)
   bibliotheque.py    analyse du dossier local, détection des bulletins présents, format des noms
-  impression.py      impression des bulletins : nombre de pages de chaque PDF, assemblage en un seul PDF (pypdf)
+  impression.py      impression des bulletins : nombre de pages de chaque PDF, images des pages (pypdfium2), assemblage en un seul PDF (pypdf)
   parametres.py      paramètres JSON (dont rubriques affichées « modules ») + mot de passe via keyring
   donnees.py         profil (champs globaux des courriers), familles employeurs, fiches enfants/contrats et
                      avenants, échéances (JSON dans donnees\)
@@ -294,13 +294,18 @@ Tester l'installateur sans toucher au vrai `%LOCALAPPDATA%` : dans PowerShell, d
   Même menu sur la carte du tableau de bord (`tuileBulletins` : cases `button.case-mini`). Curseur main sur toute case
   qui ouvre le menu (`[aria-haspopup]`), jamais sur une case vide.
 - Imprimer des bulletins (bouton « Imprimer » de la rubrique, `#fenetre-imprimer`, état `imp` dans app.js) : fenêtre
-  par-dessus la page (`.voile-fenetre` > `.fenetre`, Échap ou clic à côté la ferment). Période « Derniers mois » (X mois
-  jusqu'au plus récent bulletin rangé, pas jusqu'au mois en cours), « De … à … » (`type=month`) ou « Tout » ; familles
-  (pastilles `data-imp-famille`, par défaut celles des 6 derniers mois) ; ordre par famille ou par mois ; chaque bulletin
-  peut être décoché. Choix retenus dans `localStorage` (`impression-bulletins`). Source : fichiers du dossier
-  (`GET /api/impression/bulletins`, `impression.bulletins`), jamais l'état Pajemploi. Aperçu = le PDF assemblé
-  (`POST /api/impression/bulletins`, seulement des fichiers du dossier, rien d'enregistré) dans une `<iframe>` (URL
-  `blob:`) ; « Imprimer » appelle `print()` sur cette iframe (repli : PDF ouvert à part).
+  par-dessus la page (`.voile-fenetre` > `.fenetre`, déplacée dans `body` ; `.cadre` passe en `inert` ; Échap ou clic à
+  côté la ferment). À gauche : période « Derniers mois » (X mois jusqu'au plus récent bulletin rangé, pas jusqu'au mois
+  en cours), « Entre deux mois » (deux `<select>` aux mois écrits en français, jamais `type=month` qui suit la langue du
+  navigateur) ou « Tout » ; familles (pastilles `data-imp-famille`, par défaut celles des 6 derniers mois) ; ordre par
+  famille ou par mois. À droite : aperçu = une miniature par page, dans l'ordre d'impression (`/api/impression/page`,
+  image dessinée par `impression.image_page` avec pypdfium2, gardée en mémoire) ; un clic sur une page retire ou remet
+  son bulletin (`imp.exclus`), la loupe l'agrandit (`#grande-page`). Nombre de pages en tête et sur le bouton. Choix
+  retenus dans `localStorage` (`impression-bulletins`). Source : fichiers du dossier (`GET /api/impression/bulletins`),
+  jamais l'état Pajemploi. Impression : `POST /api/impression/bulletins` rend le PDF assemblé (pypdf, seulement des
+  fichiers du dossier, rien d'enregistré), chargé dans `#cadre-impression` (invisible mais pas `display:none`) puis
+  `print()` ; lien de secours « Ouvrir le document à imprimer ». Chromium sans fenêtre plante sur ce `print()` : le
+  tester avec une fenêtre (xvfb).
 - Sites d'activités (module `activites`) : `donnees.sites()` (`donnees\sites.json`, `SITES_DEFAUT` tant qu'il n'existe
   pas ; `enregistrer_sites(None)` les remet), routes `/api/sites`. Tuiles carrées (`tuileSite`) : icône du site servie par
   `/api/icone-site?url=` (seulement pour une adresse de la liste) : `icones.py` la cherche sur le site (plus grande
