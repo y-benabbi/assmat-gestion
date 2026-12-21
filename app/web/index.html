@@ -368,7 +368,10 @@
   <section id="bulletins" class="onglet">
     <div class="titre-page">
       <h1>Bulletins de salaire</h1>
-      <button data-ouvrir="bulletins" class="secondaire" data-picto="dossier">Ouvrir le dossier</button>
+      <div class="boutons-titre">
+        <button class="secondaire" id="imprimer-bulletins" data-picto="impression" aria-haspopup="dialog">Imprimer</button>
+        <button data-ouvrir="bulletins" class="secondaire" data-picto="dossier">Ouvrir le dossier</button>
+      </div>
     </div>
 
     <div class="panneau-etat" id="carte-etat">
@@ -431,6 +434,80 @@
       <summary>Journal des opérations</summary>
       <pre id="journal"></pre>
     </details>
+
+    <!-- Fenêtre « Imprimer des bulletins » : choix à gauche, aperçu du PDF assemblé à droite. -->
+    <div class="voile-fenetre cache" id="fenetre-imprimer">
+      <div class="fenetre fenetre-impression" role="dialog" aria-modal="true" aria-labelledby="titre-imprimer">
+        <div class="tete-fenetre">
+          <h2 id="titre-imprimer"><span data-picto="impression"></span>Imprimer des bulletins</h2>
+          <button type="button" class="fermer-panneau" id="fermer-imprimer" title="Fermer (Échap)" aria-label="Fermer"
+            data-picto="fermer"></button>
+        </div>
+        <div class="corps-impression">
+          <div class="choix-impression">
+            <section>
+              <h3 class="libelle">Période</h3>
+              <div class="versions" role="radiogroup" aria-label="Période">
+                <button type="button" role="radio" data-periode="derniers">Derniers mois</button>
+                <button type="button" role="radio" data-periode="plage">De … à …</button>
+                <button type="button" role="radio" data-periode="tout">Tout</button>
+              </div>
+              <div class="reglage-periode" data-reglage="derniers">
+                <span>Les</span><input type="number" id="nb-derniers-mois" min="1" max="120" value="3"
+                  aria-label="Nombre de mois"><span>derniers mois</span>
+                <span class="raccourcis-mois">
+                  <button type="button" class="puce-mois" data-imp-mois="1">1</button>
+                  <button type="button" class="puce-mois" data-imp-mois="3">3</button>
+                  <button type="button" class="puce-mois" data-imp-mois="6">6</button>
+                  <button type="button" class="puce-mois" data-imp-mois="12">12</button>
+                </span>
+              </div>
+              <div class="reglage-periode cache" data-reglage="plage">
+                <label>Du <input type="month" id="imprimer-debut"></label>
+                <label>au <input type="month" id="imprimer-fin"></label>
+              </div>
+              <p class="petit" id="resume-periode"></p>
+            </section>
+            <section>
+              <div class="titre-choix">
+                <h3 class="libelle">Familles</h3>
+                <span class="petit"><button type="button" class="lien" id="toutes-familles-imprimer">Toutes</button> ·
+                  <button type="button" class="lien" id="aucune-famille-imprimer">Aucune</button></span>
+              </div>
+              <div class="familles-impression" id="familles-imprimer" role="group" aria-label="Familles à imprimer"></div>
+            </section>
+            <section>
+              <h3 class="libelle">Ordre des pages</h3>
+              <div class="versions" role="radiogroup" aria-label="Ordre des pages">
+                <button type="button" role="radio" data-ordre="famille">Par famille</button>
+                <button type="button" role="radio" data-ordre="mois">Par mois</button>
+              </div>
+            </section>
+            <section>
+              <div class="titre-choix">
+                <h3 class="libelle">Bulletins choisis <span class="compte-onglet" id="nb-choisis-imprimer"></span></h3>
+              </div>
+              <div class="liste-impression" id="liste-imprimer"></div>
+            </section>
+          </div>
+          <div class="apercu-impression">
+            <div class="compte-impression" aria-live="polite">
+              <span class="nb-pages-impression" id="nb-pages-imprimer">0 page</span>
+              <span class="petit" id="detail-imprimer"></span>
+            </div>
+            <div class="cadre-apercu">
+              <iframe id="apercu-imprimer" title="Aperçu des bulletins à imprimer" ></iframe>
+              <div class="vide-apercu" id="vide-apercu"></div>
+            </div>
+          </div>
+        </div>
+        <div class="pied-fenetre">
+          <p class="petit" id="avis-imprimer"></p>
+          <button type="button" class="secondaire" id="annuler-imprimer">Annuler</button>
+          <button type="button" class="principal" id="lancer-impression" data-picto="impression">Imprimer</button>
+        </div>
+      </div>
+    </div>
   </section>
 
     <!-- ======================= IMPÔTS ======================= -->

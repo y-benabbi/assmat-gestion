@@ -136,6 +136,7 @@ def creer_app(port, jeton):
     import donnees
     import icones
     import impots
+    import impression
     import parametres
     import photos
     import principal
@@ -482,6 +483,26 @@ def creer_app(port, jeton):
         fichiers = bibliotheque.fichiers_dossier(d)
         return jsonify({"configure": True, "chemin": d, "clients": {k: list(v) for k, v in fichiers.items()},
                         "fichiers": fichiers})
+
+    # ------------------------------------------------ impression des bulletins
+    @app.get("/api/impression/bulletins")
+    def bulletins_imprimables():
+        d = parametres.charger().get("dossier_bulletins", "")
+        return jsonify({"configure": bool(d and os.path.isdir(d)), "bulletins": impression.bulletins(d)})
+
+    @app.post("/api/impression/bulletins")
+    def assembler_bulletins():
+        """PDF unique des bulletins choisis (aperçu et impression), jamais enregistré."""
+        chemins = [str(c) for c in (request.get_json(force=True).get("chemins") or [])]
+        try:
+            contenu, pages, illisibles = impression.assembler(chemins, parametres.charger().get("dossier_bulletins", ""))
+        except ValueError as e:
+            return jsonify({"erreur": str(e)}), 400
+        reponse = app.response_class(contenu, mimetype="application/pdf")
+        reponse.headers["X-Pages"] = str(pages)
+        reponse.headers["X-Illisibles"] = str(len(illisibles))
+        reponse.headers["Cache-Control"] = "no-store"
+        return reponse
 
     @app.post("/api/choisir-dossier")
     def choisir_dossier():
