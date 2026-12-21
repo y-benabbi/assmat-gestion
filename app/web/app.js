@@ -5129,16 +5129,20 @@ $("#jour-realisations").addEventListener("change", cochePrepare);
 // ------------------------------------------------------------- mises à jour
 async function verifierVersion(manuel = false) {
   const bouton = $("#btn-verifier-maj");
-  if (manuel) { bouton.disabled = true; bouton.textContent = "Recherche…"; }
+  const titre = bouton.querySelector(".titre-maj-menu");
+  if (manuel) { bouton.disabled = true; bouton.classList.add("en-recherche"); titre.textContent = "Recherche en cours…"; }
   const v = await api("version").catch(() => null);
-  if (manuel) { bouton.disabled = false; bouton.textContent = "Rechercher une mise à jour"; }
+  if (manuel) { bouton.disabled = false; bouton.classList.remove("en-recherche"); }
+  titre.textContent = "Vérifier les mises à jour";
   if (!v) {
     if (manuel) alert("Impossible de vérifier les mises à jour (connexion Internet ?).");
     return;
   }
   $("#version").textContent = v.locale;
   $("#apropos-version").textContent = v.locale;
+  bouton.classList.toggle("disponible", !!v.mise_a_jour);
   if (v.mise_a_jour) {
+    titre.textContent = `Installer la version ${v.distante}`;
     $("#texte-maj").textContent = `Version ${v.distante} disponible`;
     $("#bandeau-maj").classList.remove("cache");
     afficherNotesDisponibles(v.locale, v.distante);

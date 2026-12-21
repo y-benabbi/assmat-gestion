@@ -53,9 +53,14 @@
     <span class="pic demarches"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="m4 7 8 6 8-6"/></svg></span>Courriers</button>
 
   <div class="menu-pied">
-    <button class="lien" data-aller="a-propos">À propos, version <span id="version">…</span></button>
-    <button id="btn-verifier-maj" class="lien">Rechercher une mise à jour</button>
+    <button class="lien" data-aller="a-propos">À propos</button>
     <button id="quitter" class="lien">Quitter l'application</button>
+    <!-- Tout en bas du menu (demande de Yannis) : vérification des mises à jour + version installée -->
+    <button id="btn-verifier-maj" class="bouton-maj-menu" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5"/></svg>
+      <span class="textes-maj-menu"><span class="titre-maj-menu">Vérifier les mises à jour</span>
+        <span class="etat-maj-menu">Version actuelle : <span id="version">…</span></span></span>
+    </button>
   </div>
 </nav>
 
