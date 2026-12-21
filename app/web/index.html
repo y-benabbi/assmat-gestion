@@ -400,6 +400,8 @@
         <button id="btn-interrompre" class="secondaire cache">Interrompre le téléchargement</button>
         <button id="btn-diag-erreur" data-ouvrir="diagnostics" class="secondaire cache">Ouvrir le dossier des diagnostics</button>
       </div>
+      <p class="petit cache" id="memoire-pajemploi"><span></span>
+        <button type="button" class="lien" id="btn-tout-reverifier">Tout revérifier</button></p>
       <details class="aide">
         <summary>Si la détection automatique ne fonctionne pas</summary>
         <ol class="petit">
@@ -1325,6 +1327,12 @@
           <li>Une fois connectée, l'application demande la liste des bulletins et les PDF au service de Pajemploi,
             exactement comme le fait la page « Mes bulletins de salaire ». Les informations de connexion restent en
             mémoire le temps de la session et ne sont jamais enregistrées.</li>
+          <li>Pour aller vite, l'application ne parcourt pas les pages du site : elle ouvre seulement la page des
+            bulletins, le temps que Pajemploi lui donne son autorisation, puis pose directement ses questions au service.
+            Tant que la fenêtre reste ouverte, une nouvelle vérification ne recharge aucune page.</li>
+          <li>Les mois vérifiés il y a plus de trois mois sont retenus : leurs bulletins ne changent plus, ils ne sont
+            donc pas redemandés à chaque fois, seuls les mois récents le sont. « Tout revérifier » reprend tout
+            l'historique.</li>
           <li>L'application elle-même ne fonctionne que sur cet ordinateur, pour votre session Windows (adresse locale
             protégée par une clé secrète).</li>
         </ul>

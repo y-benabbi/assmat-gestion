@@ -127,6 +127,14 @@ Tester l'installateur sans toucher au vrai `%LOCALAPPDATA%` : dans PowerShell, d
     capturés sur les requêtes de la page (`_noter_requete`). Ces en-têtes restent en mémoire : ne jamais les
     écrire dans un fichier ni dans les diagnostics (les réponses `/token`, `jwks`, `generer` en sont exclues).
   - Repli si l'API échoue : lecture du tableau affiché (`_lister_via_page`, heuristiques).
+  - Rapidité : `_connecter` vise directement `URL_BULLETINS` ; on attend l'autorisation captée (`_attendre_jeton`,
+    compteur `_jetons_vus`) et non `networkidle` (le trafic de statistiques peut durer 15 s). Navigateur encore ouvert
+    avec une autorisation : `_cmd_connecter_et_analyser` interroge l'API sans charger de page (`_session_utilisable`).
+    `_appel_api` accepte une liste de corps (requêtes simultanées, `Promise.all`) : recherche complète par lots de
+    `ANNEES_PAR_LOT` années.
+  - Mémoire des vérifications (`donnees\pajemploi.json`, `FICHIER_MEMOIRE`) : mois antérieurs à `MOIS_A_REVOIR` (3) mois
+    avant la vérification = acquis, leurs bulletins (champs de l'API seulement) gardés et jamais redemandés ; seuls les
+    mois suivants le sont. Ignorée si `periode_min` a reculé depuis ; « Tout revérifier » (`complet`) l'efface.
 - En cas d'échec, un diagnostic (capture, HTML, réponses JSON, requêtes sans en-têtes) est enregistré dans
   `journaux\diagnostics` ; ces fichiers contiennent des données personnelles réelles : ne jamais les copier
   dans le dépôt. Reproduire le cas dans `tests/` avec des noms fictifs.
@@ -253,7 +261,7 @@ Tester l'installateur sans toucher au vrai `%LOCALAPPDATA%` : dans PowerShell, d
   via des `<datalist>`.
 - Fiche enfant : `horaires_vacances` vide signifie « mêmes horaires qu'en période scolaire » (case
   « Horaires différents pendant les vacances » décochée) ; les courriers reprennent alors `horaires_scolaire`.
-- `profil.json`, `profils\` (photos des enfants), `familles.json`, `contrats.json`, `revenus.json`, `impots.json`, `brouillons.json`, `documents.json`, `sites.json`, `activites.json`, `photos.json`, `photos-analyse.json`, `vacances.json` (dans `donnees\`) contiennent des données personnelles réelles :
+- `profil.json`, `profils\` (photos des enfants), `familles.json`, `contrats.json`, `revenus.json`, `impots.json`, `brouillons.json`, `documents.json`, `sites.json`, `activites.json`, `photos.json`, `photos-analyse.json`, `vacances.json`, `pajemploi.json` (dans `donnees\`) contiennent des données personnelles réelles :
   jamais dans le dépôt. Les libellés lus dans les bulletins (vérifiés sur de vrais bulletins
   Pajemploi 2015-2026 ; plusieurs rubriques sur une même ligne, d'où `PREMIER_NOMBRE`) sont dans `revenus.RUBRIQUES` (augmenter
   `VERSION_LECTURE` quand ils changent, pour relire les bulletins).
