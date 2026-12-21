@@ -178,6 +178,13 @@ Tester l'installateur sans toucher au vrai `%LOCALAPPDATA%` : dans PowerShell, d
   `onload` ajoute `chargee`, sinon reflet animé. Écran de démarrage `#demarrage` (logo, jauge, étape en cours) présent dès le
   HTML (`body.demarrage-en-cours`) : avancement = requêtes finies ÷ max(lancées, `REQUETES_DEMARRAGE`), retiré par
   `finDemarrage()` quand le tableau de bord est rempli (carte des bulletins comprise), ou au bout de 20 s quoi qu'il arrive.
+- Démarrage (demande de Yannis) : l'écran de démarrage n'attend que ce qu'affiche le tableau de bord. Tout le reste part
+  ensuite en arrière-plan, **sans indicateur** (`api(chemin, données, { discret: true })`, `prechargerRubriques()` : dossier
+  principal, À propos, activités, photos). Photos : une seule lecture partagée (`lirePhotos(discret)`, périmée dès qu'un
+  changement est fait dans la page) sert au nombre « à trier » du tableau de bord (`compterPhotos`, ligne ajoutée après coup
+  par `afficherAFaire`) et à la rubrique, qui affiche d'abord la liste en mémoire (`remplirPhotos`) puis relit discrètement ;
+  rien n'est redessiné si la relecture est identique (`photosRendues`). Ne pas remettre d'`await` sur une lecture de photos
+  dans `afficherTableauDeBord`.
 - Pictogrammes : `PICTOS` / `picto(nom)` en tête de app.js (trait arrondi, `stroke`, jamais de bibliothèque externe) ;
   dans le HTML, `data-picto="nom"` ajoute le pictogramme au début de l'élément. Pictogrammes par catégorie
   du menu (`pastille(nom, categorie)`, classes `.pic argent|familles|demarches|moi`) : **sans fond coloré** (demande de
