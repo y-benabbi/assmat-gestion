@@ -120,6 +120,26 @@ code { font: 0.92em/1 var(--texte); background: var(--eucalyptus-clair); padding
 .menu-pied { display: grid; justify-items: start; gap: 6px; margin-top: auto; padding: 22px 12px 0; }
 .menu-pied .lien { font-size: 0.86rem; color: var(--encre-douce); text-decoration: none; text-align: left; }
 .menu-pied .lien:hover { color: var(--encre); text-decoration: underline; }
+/* Bouton « Vérifier les mises à jour », tout en bas du menu, avec la version installée */
+.bouton-maj-menu { display: flex; align-items: center; gap: 9px; justify-self: stretch; margin: 6px -8px 0; padding: 8px 10px;
+  border: 1px solid var(--trait); border-radius: 14px; background: var(--papier); color: var(--encre); text-align: left; }
+.bouton-maj-menu:hover:not(:disabled) { border-color: var(--eucalyptus); background: var(--eucalyptus-clair); }
+.bouton-maj-menu svg { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--eucalyptus); stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round; }
+.bouton-maj-menu.en-recherche svg { animation: tourne-maj 1s linear infinite; }
+@keyframes tourne-maj { to { transform: rotate(360deg); } }
+.textes-maj-menu { display: grid; gap: 2px; }
+.titre-maj-menu { font: 700 0.88rem/1.2 var(--texte); white-space: nowrap; }
+.etat-maj-menu { font-size: 0.8rem; color: var(--encre-douce); }
+.bouton-maj-menu.disponible { border-color: var(--tournesol); background: var(--tournesol-clair); }
+.bouton-maj-menu.disponible svg { stroke: var(--encre); }
+.bouton-maj-menu:disabled { opacity: 1; cursor: progress; }
+/* Grand écran : le menu reste à l'écran pendant le défilement, le bouton est donc toujours visible en bas */
+@media (min-width: 821px) {
+  .menu { position: sticky; top: 0; align-self: flex-start; height: 100vh; overflow-y: auto; }
+  /* Petit écran en hauteur : les rubriques défilent, le pied reste collé en bas */
+  .menu-pied { position: sticky; bottom: -24px; padding-bottom: 24px; margin-bottom: -24px; background: var(--papier); }
+}
 
 /* ---------------------------------------------------------------- mise en page */
 main { flex: 1; width: 100%; max-width: 1180px; padding: 32px 32px 64px; }

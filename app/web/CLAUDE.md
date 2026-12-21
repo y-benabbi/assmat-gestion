@@ -10,7 +10,9 @@ bord, photos, activités) : la lire avant de modifier la rubrique.
 ## Mise en page
 
 `.cadre` = menu latéral blanc à gauche (`#menu`, titres de catégorie `.categorie` précédés d'un point
-de couleur, pied : À propos / version, mise à jour, quitter) + `.zone` (en-tête blanc puis `main`). Boutons du menu
+de couleur, pied : À propos, quitter, puis tout en bas le bouton `#btn-verifier-maj` « Vérifier les mises à jour » avec
+la version installée `#version`, classe `disponible` (abricot) quand une version existe — demande de Yannis ; sur grand
+écran le menu est collant, pleine hauteur, et son pied reste collé en bas) + `.zone` (en-tête blanc puis `main`). Boutons du menu
 `data-onglet` ; chaque rubrique optionnelle porte `data-module` (masquée si `parametres.modules[nom]` est faux).
 Pastille abricot `#badge-bulletins` = nombre de bulletins à récupérer (`badgeBulletins()`). Sur téléphone (≤ 820 px)
 le menu glisse par-dessus la page (bouton « Menu », clic à côté ou Échap le referment).
