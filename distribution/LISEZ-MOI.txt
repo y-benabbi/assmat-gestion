@@ -20,6 +20,10 @@ MISE À JOUR
   Quand une nouvelle version existe, un bandeau vert s'affiche dans l'application :
   cliquer sur « Mettre à jour maintenant ».
   On peut aussi lancer « Executables\Mettre a jour.bat ».
+  La mise à jour ne réinstalle que ce qui a changé depuis la version précédente :
+  elle ne prend en général que quelques secondes.
 
 EN CAS DE PROBLÈME
   Lancer « Executables\Verifier.bat » : il indique ce qui ne va pas et quoi faire.
+  Pour tout réinstaller (réparation), relancer « Executables\Installer.bat » :
+  il revérifie chaque élément, même ceux qui n'ont pas changé.

@@ -3,8 +3,10 @@
 #
 #   -DossierProgramme  dossier où créer le raccourci (par défaut : dossier parent de « Executables »)
 #   -Relancer          rouvre l'application à la fin (mise à jour depuis l'application)
+#   -Complet           tout revérifier et réinstaller si besoin (Installer.bat) ; sinon, mise à jour
+#                      simplifiée : seuls les modules et le navigateur qui ont changé sont réinstallés
 #   -Source            (tests) dossier local à installer au lieu de GitHub
-param([string]$DossierProgramme, [switch]$Relancer, [string]$Source, [string]$Branche = "stable")
+param([string]$DossierProgramme, [switch]$Relancer, [switch]$Complet, [string]$Source, [string]$Branche = "stable")
 
 $ErrorActionPreference = "Stop"
 $Depot = "y-benabbi/assmat-gestion"
@@ -73,7 +75,8 @@ try {
         }
     }
 
-    $args_ = @{ SansPause = $true }
+    $args_ = @{ SansPause = $true; Complet = [bool]$Complet }
+    if ($ancienne) { $args_.VersionAvant = "$ancienne".Trim() }
     if ($DossierProgramme) { $args_.DossierProgramme = $DossierProgramme }
     & (Join-Path $Application "scripts\installer.ps1") @args_
     $code = $LASTEXITCODE

@@ -19,6 +19,11 @@ $FichierProgramme = Join-Path $Base "dossier-programme.txt"
 $NomRaccourci = "Assistante Maternelle.lnk"
 $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $Base "navigateurs"
 $VersionsAcceptees = @("3.13", "3.12", "3.11", "3.14", "3.15", "3.10")
+# Modules dont l'application a besoin (noms d'import, à tenir à jour avec requirements.txt et main.MODULES).
+$ModulesImport = "flask, playwright, keyring, pypdf, PIL, pillow_heif, imageio_ffmpeg, pypdfium2"
+# Bilan de la dernière installation réussie : version, empreinte de requirements.txt, version de Playwright.
+# Lors d'une mise à jour, on le compare à la nouvelle version pour ne refaire que ce qui a changé.
+$FichierInstallation = Join-Path $Base "installation.json"
 
 function Ecrire-Titre($texte) { Write-Host ""; Write-Host "=== $texte ===" -ForegroundColor Cyan }
 function Ecrire-Ok($texte) { Write-Host "  [OK]        $texte" -ForegroundColor Green }
@@ -70,4 +75,44 @@ function Venv-Fonctionne {
     if (-not (Test-Path $PythonVenv)) { return $false }
     & $PythonVenv -c "import sys" 2>$null
     return ($LASTEXITCODE -eq 0)
+}
+
+# Vrai si tous les modules de l'application s'importent dans l'environnement Python.
+function Modules-Presents {
+    $test = & $PythonVenv -c "import $ModulesImport; print('ok')" 2>&1
+    return ("$test" -match "ok$")
+}
+
+# Version de Playwright installée (elle fixe la version de Chromium à télécharger), ou $null.
+function Version-Playwright {
+    $v = & $PythonVenv -c "from importlib.metadata import version; print(version('playwright'))" 2>$null
+    if ($LASTEXITCODE -eq 0 -and $v) { return "$v".Trim() }
+    return $null
+}
+
+# Vrai si un Chromium de Playwright est présent dans le dossier des navigateurs.
+function Chromium-Present {
+    return [bool](Get-ChildItem $env:PLAYWRIGHT_BROWSERS_PATH -Directory -Filter "chromium-*" -ErrorAction SilentlyContinue)
+}
+
+# Empreinte de la liste des modules (fins de ligne ignorées : le fichier peut venir d'un zip ou d'un dossier local).
+function Empreinte-Modules {
+    $fichier = Join-Path $Racine "requirements.txt"
+    if (-not (Test-Path $fichier)) { return $null }
+    $lignes = Get-Content $fichier -Encoding UTF8 | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith("#") }
+    $octets = [Text.Encoding]::UTF8.GetBytes(($lignes -join "`n"))
+    $sha = [Security.Cryptography.SHA256]::Create()
+    return ([BitConverter]::ToString($sha.ComputeHash($octets)) -replace "-", "")
+}
+
+# Bilan de la dernière installation réussie (objet), ou $null.
+function Lire-Installation {
+    if (-not (Test-Path $FichierInstallation)) { return $null }
+    try { return (Get-Content $FichierInstallation -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
+}
+
+function Ecrire-Installation($version, $empreinte, $playwright) {
+    $bilan = [ordered]@{ version = $version; modules = $empreinte; playwright = $playwright
+                         date = (Get-Date -Format "yyyy-MM-dd HH:mm:ss") }
+    [IO.File]::WriteAllText($FichierInstallation, ($bilan | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))   # sans BOM
 }

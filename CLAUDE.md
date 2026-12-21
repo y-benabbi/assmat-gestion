@@ -92,8 +92,17 @@ Tester l'installateur sans toucher au vrai `%LOCALAPPDATA%` : dans PowerShell, d
 ## Pièges connus
 
 - **Nouveau module Python** : l'ajouter à `requirements.txt` ET à `main.MODULES` (installé au démarrage s'il
-  manque, car une mise à jour peut ne pas avoir relancé pip : cas réel de pypdf en 1.4.0) et au contrôle de
-  `verifier.ps1`. Une `ImportError` à la lecture d'un bulletin n'est jamais mise en cache (`revenus.MODULE_ABSENT`).
+  manque, car une mise à jour peut ne pas avoir relancé pip : cas réel de pypdf en 1.4.0) et à `$ModulesImport`
+  (`commun.ps1`, utilisé par l'installateur et `verifier.ps1`). Une `ImportError` à la lecture d'un bulletin n'est jamais
+  mise en cache (`revenus.MODULE_ABSENT`).
+- **Mise à jour simplifiée** : `installer.ps1` compare la version installée à la nouvelle grâce à
+  `%LOCALAPPDATA%\assmat-gestion\installation.json` (version, empreinte de `requirements.txt` sans fins de ligne ni
+  commentaires, version de Playwright), écrit seulement après la réussite des modules et de Chromium. Même empreinte et
+  modules importables : pas de pip ; même Playwright et dossier `chromium-*` présent : pas de `playwright install`, et
+  `verifier.ps1 -Rapide` (ni lancement de Chromium, ni recherche de version sur GitHub). Toute dépendance nouvelle passe
+  donc par `requirements.txt` (sinon elle ne serait pas installée à la mise à jour). `Installer.bat` passe `-Complet`
+  (amorce → installer) : tout est revérifié, pip mis à jour, Chromium réinstallé si besoin (réparation). Sans bilan
+  (première installation, ou mise à jour depuis une version antérieure à 1.11.21) : vérification complète.
 - **Plusieurs sessions Windows sur le même PC** partagent les ports de `127.0.0.1`. Chaque session a donc
   son serveur : port dérivé du nom d'utilisateur (repli sur un port libre) et jeton secret, tous deux dans
   `%LOCALAPPDATA%\assmat-gestion\serveur.json`. Toute requête doit présenter le jeton (cookie posé à
