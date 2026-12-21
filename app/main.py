@@ -136,6 +136,7 @@ def creer_app(port, jeton):
     import donnees
     import icones
     import impots
+    import impression
     import parametres
     import photos
     import principal
@@ -482,6 +483,43 @@ def creer_app(port, jeton):
         fichiers = bibliotheque.fichiers_dossier(d)
         return jsonify({"configure": True, "chemin": d, "clients": {k: list(v) for k, v in fichiers.items()},
                         "fichiers": fichiers})
+
+    # ------------------------------------------------ impression des bulletins
+    @app.get("/api/impression/bulletins")
+    def bulletins_imprimables():
+        d = parametres.charger().get("dossier_bulletins", "")
+        return jsonify({"configure": bool(d and os.path.isdir(d)), "bulletins": impression.bulletins(d)})
+
+    @app.get("/api/impression/page")
+    def page_bulletin():
+        """Image d'une page d'un bulletin du dossier, pour l'aperçu avant impression."""
+        chemin = request.args.get("chemin", "")
+        if not impression.dans_dossier(chemin, parametres.charger().get("dossier_bulletins", "")):
+            return jsonify({"erreur": "Introuvable"}), 404
+        try:
+            numero = int(request.args.get("page") or 0)
+        except ValueError:
+            numero = 0
+        image = impression.image_page(chemin, numero, request.args.get("taille", "petite"))
+        if not image:
+            return jsonify({"erreur": "Aperçu indisponible"}), 404
+        reponse = app.response_class(image, mimetype="image/jpeg")
+        reponse.headers["Cache-Control"] = "private, max-age=3600"
+        return reponse
+
+    @app.post("/api/impression/bulletins")
+    def assembler_bulletins():
+        """PDF unique des bulletins choisis (aperçu et impression), jamais enregistré."""
+        chemins = [str(c) for c in (request.get_json(force=True).get("chemins") or [])]
+        try:
+            contenu, pages, illisibles = impression.assembler(chemins, parametres.charger().get("dossier_bulletins", ""))
+        except ValueError as e:
+            return jsonify({"erreur": str(e)}), 400
+        reponse = app.response_class(contenu, mimetype="application/pdf")
+        reponse.headers["X-Pages"] = str(pages)
+        reponse.headers["X-Illisibles"] = str(len(illisibles))
+        reponse.headers["Cache-Control"] = "no-store"
+        return reponse
 
     @app.post("/api/choisir-dossier")
     def choisir_dossier():
@@ -835,7 +873,7 @@ def creer_app(port, jeton):
 
 
 # Modules Python nécessaires (requirements.txt) : nom à importer.
-MODULES = ("flask", "playwright", "keyring", "pypdf", "PIL", "pillow_heif", "imageio_ffmpeg")
+MODULES = ("flask", "playwright", "keyring", "pypdf", "PIL", "pillow_heif", "imageio_ffmpeg", "pypdfium2")
 
 
 def installer_modules_manquants():
