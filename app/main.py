@@ -460,6 +460,9 @@ def creer_app(port, jeton):
         cibles = request.get_json(force=True).get("cibles")
         if nom == "telecharger_manquants" and isinstance(cibles, list):
             paje.demander(nom, cibles=[str(c) for c in cibles])      # un seul bulletin (menu d'une case)
+        elif nom == "connecter_et_analyser" and request.get_json(force=True).get("complet"):
+            paje.oublier()
+            paje.demander(nom, complet=True)                          # « Tout revérifier »
         else:
             paje.demander(nom)
         return jsonify({"ok": True})

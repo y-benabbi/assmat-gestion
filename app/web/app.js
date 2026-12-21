@@ -374,6 +374,14 @@ function afficherEtat() {
   analyser.innerHTML = `${picto("actualiser")}${etat.bulletins.length ? "Vérifier à nouveau" : "Vérifier sur Pajemploi"}`;
   $$("#btn-analyser, #btn-telecharger, #btn-visible, #btn-page").forEach((b) => (b.disabled = occupe));
   $("#btn-diag-erreur").classList.toggle("cache", etat.phase !== "erreur");
+  // Mois déjà vérifiés : ils ne sont plus redemandés à Pajemploi.
+  const memo = etat.memoire;
+  $("#memoire-pajemploi").classList.toggle("cache", !memo);
+  if (memo) {
+    const m = memo.acquis_jusqua;
+    $("#memoire-pajemploi span").textContent = `Les mois jusqu'à ${MOIS_LONGS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)} sont déjà vérifiés : seuls les mois suivants sont redemandés à Pajemploi.`;
+  }
+  $("#btn-tout-reverifier").disabled = occupe;
 
   const telechargement = etat.phase === "telechargement";
   const interrompre = $("#btn-interrompre");
@@ -947,6 +955,8 @@ function action(nom) {
   return api("action", { action: nom }).then(rafraichir).catch((e) => alert(e.message));
 }
 $("#btn-analyser").addEventListener("click", () => action("connecter_et_analyser"));
+$("#btn-tout-reverifier").addEventListener("click", () =>
+  api("action", { action: "connecter_et_analyser", complet: true }).then(rafraichir).catch((e) => alert(e.message)));
 $("#btn-telecharger").addEventListener("click", () => action("telecharger_manquants"));
 $("#btn-visible").addEventListener("click", () => action("ouvrir_visible"));
 $("#btn-page").addEventListener("click", () => action("analyser_page_affichee"));

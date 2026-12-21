@@ -27,7 +27,7 @@ from urllib.parse import urljoin, urlparse
 
 import bibliotheque
 import parametres
-from chemins import DIAGNOSTICS, PROFIL_NAVIGATEUR, JOURNAUX
+from chemins import DIAGNOSTICS, DOSSIER_DONNEES, PROFIL_NAVIGATEUR, JOURNAUX
 
 URL_ACCUEIL = "https://www.pajemploi.urssaf.fr/"
 URL_BULLETINS = "https://pajemploi.urssaf.fr/salarie/documents/bulletins"
@@ -44,6 +44,17 @@ URL_API = "https://api.urssaf.fr/paje/apaj/v1/"
 ENTETES_INTERDITS = {"content-length", "host", "connection", "accept-encoding", "cookie", "origin",
                      "referer", "user-agent"}
 ANNEE_MINI = 2005
+# Années demandées en même temps à l'API lors d'une recherche complète.
+ANNEES_PAR_LOT = 4
+
+# Mémoire des vérifications (donnees\pajemploi.json, données personnelles : jamais dans le dépôt).
+# Un mois plus ancien que MOIS_A_REVOIR mois avant la vérification est « acquis » : sa liste de bulletins
+# est gardée et n'est plus redemandée à Pajemploi (un bulletin peut encore arriver ou être corrigé
+# quelques semaines après le mois travaillé, d'où la marge).
+FICHIER_MEMOIRE = DOSSIER_DONNEES / "pajemploi.json"
+MOIS_A_REVOIR = 3
+CHAMPS_MEMOIRE = ("idDeclaration", "employeur", "employeur_nom", "employeur_prenom", "enfant", "periode",
+                  "montant", "libelle")
 
 RE_CODE = re.compile(r"code|otp|verif|securit|totp|pin", re.I)
 RE_BULLETIN = re.compile(r"bulletin", re.I)
@@ -54,6 +65,39 @@ RE_BRUIT = re.compile(
     r"statut|valid|pay[ée]|heures?|visualiser|consulter|voir|cotisations|€|^\W*$",
     re.I,
 )
+
+
+def decaler_mois(mois, n):
+    """« AAAA-MM » décalé de n mois (n négatif : en arrière)."""
+    total = int(mois[:4]) * 12 + int(mois[5:7]) - 1 + n
+    return f"{total // 12:04d}-{total % 12 + 1:02d}"
+
+
+def lire_memoire():
+    try:
+        memoire = json.loads(FICHIER_MEMOIRE.read_text(encoding="utf-8-sig"))
+        if re.match(r"\d{4}-\d{2}$", memoire.get("acquis_jusqua") or "") and isinstance(memoire.get("bulletins"), list):
+            return memoire
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None
+
+
+def oublier_memoire():
+    """La prochaine vérification reprendra tout l'historique."""
+    try:
+        FICHIER_MEMOIRE.unlink()
+    except OSError:
+        pass
+
+
+def resume_memoire():
+    """Pour l'interface : jusqu'à quel mois l'historique est déjà vérifié."""
+    memoire = lire_memoire()
+    if not memoire:
+        return None
+    return {"acquis_jusqua": memoire["acquis_jusqua"], "verifie_le": memoire.get("verifie_le"),
+            "bulletins": len(memoire["bulletins"])}
 
 
 class Pajemploi:
@@ -67,6 +111,7 @@ class Pajemploi:
             "derniere_analyse": None,
             "progression": None,
             "journal": [],
+            "memoire": resume_memoire(),     # mois déjà vérifiés (voir FICHIER_MEMOIRE)
         }
         self._verrou = threading.Lock()
         self._commandes = queue.Queue()
@@ -81,6 +126,7 @@ class Pajemploi:
         # En-têtes (dont l'autorisation) utilisés par la page Pajemploi pour appeler son API.
         # Gardés uniquement en mémoire, jamais écrits sur le disque.
         self._entetes_api = None
+        self._jetons_vus = 0        # nombre d'appels de la page à l'API avec autorisation (voir _attendre_jeton)
         self._arret = threading.Event()
         threading.Thread(target=self._boucle, daemon=True, name="pajemploi").start()
 
@@ -199,6 +245,7 @@ class Pajemploi:
             if "authorization" in entetes:
                 self._entetes_api = {k: v for k, v in entetes.items()
                                      if not k.startswith(":") and k not in ENTETES_INTERDITS}
+                self._jetons_vus += 1
             # Pour le diagnostic : adresse et contenu envoyé, sans aucun en-tête.
             self._requetes.append({"methode": requete.method, "url": requete.url,
                                    "contenu": (requete.post_data or "")[:2000]})
@@ -220,6 +267,11 @@ class Pajemploi:
             pass
 
     # ------------------------------------------------------------ connexion
+    def oublier(self):
+        """« Tout revérifier » : la prochaine vérification reprend tout l'historique."""
+        oublier_memoire()
+        self._maj(memoire=None)
+
     def _cmd_fermer(self):
         self._fermer_navigateur()
         self._maj(phase="deconnecte", message="Navigateur fermé.")
@@ -229,10 +281,24 @@ class Pajemploi:
         if not dossier or not Path(dossier).is_dir():
             raise RuntimeError("Choisissez d'abord le dossier principal (Paramètres, « Dossier principal »).")
 
-    def _cmd_connecter_et_analyser(self):
+    def _cmd_connecter_et_analyser(self, complet=False):
+        """Vérifie sur Pajemploi. `complet` : redemander tout l'historique, mémoire ignorée."""
         self._verifier_dossier()
+        if self._session_utilisable():
+            # Navigateur encore ouvert et autorisation connue : on interroge directement l'API,
+            # sans recharger aucune page (une autorisation expirée est renouvelée par _appel_api).
+            self._maj(phase="analyse", message="Recherche des bulletins sur Pajemploi…")
+            try:
+                self._finaliser_liste(self._exiger(self._lister_via_api(complet)))
+                return
+            except Exception as e:  # noqa: BLE001
+                self.log(f"Session précédente inutilisable ({str(e).splitlines()[0]}), nouvelle connexion")
+                self._entetes_api = None
         self._connecter()
-        self._analyser()
+        self._analyser(complet)
+
+    def _session_utilisable(self):
+        return bool(self._entetes_api and self._contexte and self._page and not self._page.is_closed())
 
     def _cmd_analyser_page_affichee(self):
         """Mode assisté : l'utilisatrice a ouvert elle-même la page des bulletins."""
@@ -262,8 +328,11 @@ class Pajemploi:
         self._maj(phase="connexion", message="Connexion à Pajemploi…")
         self.log("Ouverture de Pajemploi")
         page = self._page
-        page.goto(URL_ACCUEIL, wait_until="domcontentloaded", timeout=60000)
-        self._attendre_stable(page)
+        # On vise directement la page des bulletins : déjà connectée, elle s'affiche et appelle l'API
+        # (autorisation captée, rien d'autre à charger) ; sinon Pajemploi renvoie vers la connexion.
+        page.goto(URL_BULLETINS, wait_until="domcontentloaded", timeout=60000)
+        if not self._attendre_jeton(page):
+            self._attendre_stable(page)
 
         if not self._sur_page_connexion(page):
             if self._semble_connecte(page):
@@ -441,11 +510,30 @@ class Pajemploi:
         return False
 
     # -------------------------------------------- liste des bulletins
+    def _attendre_jeton(self, page, delai=15):
+        """Attend que la page appelle l'API Pajemploi avec son autorisation (signe qu'elle est chargée
+        et connectée) au lieu d'attendre la fin de tout le trafic réseau (statistiques, etc.).
+        Rend False sans tarder si la page part vers la connexion."""
+        vus = self._jetons_vus
+        fin = time.time() + delai
+        while time.time() < fin:
+            if self._jetons_vus > vus:
+                page.wait_for_timeout(300)      # le temps d'afficher l'en-tête (lien « Déconnexion »)
+                return True
+            if self._sur_page_connexion(page):
+                return False
+            page.wait_for_timeout(150)
+        return False
+
+    def _sur_bulletins(self, page):
+        return "bulletins" in page.url and self._semble_connecte(page)
+
     def _aller_aux_bulletins(self, page):
         for url in dict.fromkeys(u for u in (self._url_liste, URL_BULLETINS) if u):
             page.goto(url, wait_until="domcontentloaded")
-            self._attendre_stable(page)
-            if self._semble_connecte(page) and "bulletins" in page.url:
+            if not (self._attendre_jeton(page) and self._sur_bulletins(page)):
+                self._attendre_stable(page)
+            if self._sur_bulletins(page):
                 return
         self._refuser_cookies(page)
         # Plusieurs chemins possibles selon la présentation du site.
@@ -464,19 +552,26 @@ class Pajemploi:
                            "dans une fenêtre », allez sur la page des bulletins, puis « Analyser la page "
                            "affichée ».")
 
-    def _analyser(self):
+    def _analyser(self, complet=False):
         self._maj(phase="analyse", message="Recherche des bulletins sur Pajemploi…")
         page = self._page
-        self._aller_aux_bulletins(page)
-        self._lire_liste(page)
+        if not (self._entetes_api and self._sur_bulletins(page)):     # déjà dessus juste après la connexion
+            self._aller_aux_bulletins(page)
+        self._lire_liste(page, complet)
 
-    def _lire_liste(self, page):
+    @staticmethod
+    def _exiger(bulletins):
+        if not bulletins:
+            raise RuntimeError("aucun bulletin")
+        return bulletins
+
+    def _lire_liste(self, page, complet=False):
         """Liste les bulletins : par l'API de Pajemploi si possible (historique complet),
         sinon en lisant la page affichée."""
         bulletins = None
         if self._entetes_api:
             try:
-                bulletins = self._lister_via_api()
+                bulletins = self._lister_via_api(complet)
             except Exception as e:  # noqa: BLE001
                 self.log(f"Lecture par l'API impossible ({str(e).splitlines()[0]}), lecture de la page")
                 self._sauver_diagnostic("api-recherche")
@@ -491,16 +586,20 @@ class Pajemploi:
 
     # ----------------------------------------------------- API Pajemploi
     def _appel_api(self, chemin, corps, essai=0):
-        """Appelle l'API depuis la page connectée, comme le fait le site lui-même."""
-        reponse = self._page.evaluate(
-            """async ({url, entetes, corps}) => {
-                const r = await fetch(url, {method: 'POST', headers: entetes, body: JSON.stringify(corps),
+        """Appelle l'API depuis la page connectée, comme le fait le site lui-même.
+        `corps` peut être une liste : les requêtes partent alors en même temps, et la liste des
+        réponses est rendue dans le même ordre."""
+        plusieurs = isinstance(corps, list)
+        reponses = self._page.evaluate(
+            """async ({url, entetes, corps}) => Promise.all(corps.map(async (c) => {
+                const r = await fetch(url, {method: 'POST', headers: entetes, body: JSON.stringify(c),
                                             credentials: 'include'});
                 return {statut: r.status, texte: await r.text()};
-            }""",
-            {"url": URL_API + chemin, "entetes": self._entetes_api, "corps": corps},
+            }))""",
+            {"url": URL_API + chemin, "entetes": self._entetes_api, "corps": corps if plusieurs else [corps]},
         )
-        if reponse["statut"] in (401, 403) and essai == 0:
+        statuts = [r["statut"] for r in reponses]
+        if any(st in (401, 403) for st in statuts) and essai == 0:
             # Autorisation expirée : recharger la page des bulletins la renouvelle.
             self.log("Autorisation Pajemploi expirée, renouvellement")
             self._entetes_api = None
@@ -508,32 +607,69 @@ class Pajemploi:
             if not self._entetes_api:
                 raise RuntimeError("autorisation Pajemploi introuvable")
             return self._appel_api(chemin, corps, essai=1)
-        if reponse["statut"] >= 400:
-            raise RuntimeError(f"Pajemploi a répondu {reponse['statut']} à {chemin}")
-        return json.loads(reponse["texte"]) if reponse["texte"].strip() else None
+        for st in statuts:
+            if st >= 400:
+                raise RuntimeError(f"Pajemploi a répondu {st} à {chemin}")
+        resultats = [json.loads(r["texte"]) if r["texte"].strip() else None for r in reponses]
+        return resultats if plusieurs else resultats[0]
 
-    def _lister_via_api(self):
+    def _rechercher(self, debuts_fins):
+        """Recherche les bulletins de plusieurs périodes [(début, fin)] en un seul aller-retour."""
+        corps = [{"typeDocuments": ["BS"], "periodeDeclarationDebut": d, "periodeDeclarationFin": f}
+                 for d, f in debuts_fins]
+        return [r or [] for r in self._appel_api("documents/voletsSociaux/rechercher", corps)]
+
+    def _lister_via_api(self, complet=False):
+        """Liste les bulletins par l'API.
+
+        Les mois déjà vérifiés (mémoire) ne sont pas redemandés : seuls les mois récents le sont, une
+        requête par année concernée (en pratique une ou deux). Sans mémoire (première fois, ou
+        « Tout revérifier »), on remonte les années par lots de ANNEES_PAR_LOT requêtes simultanées,
+        jusqu'à trois années vides de suite ou la période minimale choisie."""
         mini = parametres.charger().get("periode_min") or ""
         annee_mini = max(ANNEE_MINI, int(mini[:4])) if mini[:4].isdigit() else ANNEE_MINI
+        maintenant = f"{datetime.now():%Y-%m}"
         annee = datetime.now().year
-        bulletins, vides = [], 0
-        while annee >= annee_mini and vides < 3:
-            self._maj(message=f"Recherche des bulletins de {annee} sur Pajemploi…")
-            resultat = self._appel_api("documents/voletsSociaux/rechercher", {
-                "typeDocuments": ["BS"],
-                "periodeDeclarationDebut": f"{annee}-01",
-                "periodeDeclarationFin": f"{annee}-12",
-            }) or []
-            vides = vides + 1 if not resultat else 0
-            for d in resultat:
-                b = self._bulletin_depuis_api(d)
-                if b:
-                    bulletins.append(b)
-            annee -= 1
-        # Une même déclaration peut apparaître deux fois (années qui se chevauchent).
-        uniques = {b["idDeclaration"]: b for b in bulletins}
+        memoire = None if complet else lire_memoire()
+        if memoire and (memoire.get("periode_min") or "") > mini:
+            memoire = None      # période minimale reculée depuis : mois plus anciens jamais demandés
+        bulletins = []
+        if memoire:
+            debut = decaler_mois(memoire["acquis_jusqua"], 1)
+            bulletins = [dict(b) for b in memoire["bulletins"]]
+            self.log(f"Mois jusqu'à {memoire['acquis_jusqua']} déjà vérifiés : recherche à partir de {debut}")
+            self._maj(message="Recherche des nouveaux bulletins sur Pajemploi…")
+            periodes = [(max(f"{a}-01", debut), f"{a}-12") for a in range(annee, int(debut[:4]) - 1, -1)]
+            for resultat in self._rechercher(periodes):
+                bulletins += [b for b in map(self._bulletin_depuis_api, resultat) if b]
+        else:
+            vides = 0
+            while annee >= annee_mini and vides < 3:
+                lot = list(range(annee, max(annee_mini, annee - ANNEES_PAR_LOT + 1) - 1, -1))
+                self._maj(message=f"Recherche des bulletins de {lot[-1]} à {lot[0]} sur Pajemploi…")
+                for resultat in self._rechercher([(f"{a}-01", f"{a}-12") for a in lot]):
+                    if vides >= 3:
+                        break       # années plus anciennes du lot ignorées, comme si elles n'avaient pas été demandées
+                    vides = vides + 1 if not resultat else 0
+                    bulletins += [b for b in map(self._bulletin_depuis_api, resultat) if b]
+                annee = lot[-1] - 1
+        # Une même déclaration peut apparaître deux fois (années qui se chevauchent, mémoire).
+        uniques = list({b["idDeclaration"]: b for b in bulletins}.values())
+        acquis = decaler_mois(maintenant, -MOIS_A_REVOIR)
+        self._memoriser(acquis, mini, [b for b in uniques if b["periode"] <= acquis])
         self.log(f"API Pajemploi : {len(uniques)} bulletins trouvés")
-        return list(uniques.values())
+        return uniques
+
+    def _memoriser(self, acquis, mini, bulletins):
+        memoire = {"acquis_jusqua": acquis, "periode_min": mini, "verifie_le": datetime.now().isoformat(timespec="seconds"),
+                   "bulletins": [{k: b.get(k) for k in CHAMPS_MEMOIRE} for b in bulletins]}
+        try:
+            temporaire = FICHIER_MEMOIRE.with_suffix(".tmp")
+            temporaire.write_text(json.dumps(memoire, ensure_ascii=False, indent=1), encoding="utf-8")
+            temporaire.replace(FICHIER_MEMOIRE)
+            self._maj(memoire=resume_memoire())
+        except OSError as e:
+            self.log(f"Mémoire des vérifications non enregistrée : {e}")
 
     @staticmethod
     def _bulletin_depuis_api(d):
