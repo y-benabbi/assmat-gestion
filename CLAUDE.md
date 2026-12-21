@@ -382,7 +382,8 @@ Tester l'installateur sans toucher au vrai `%LOCALAPPDATA%` : dans PowerShell, d
   suivent dans une file (`enFile`) ; `finirVignette` colore la vignette (numéro via `par_cle` de `/api/photos/ranger`, clé via
   `/api/photos/remettre`) ; `afficherPhotos` attend la fin de la file puis relit tout ; une relecture partie avant un
   nouveau changement (`changementsPhotos`) ou doublée par une plus récente (`lecturePhotos`) est ignorée. Listes de vignettes (à trier, rangées, mises de côté) affichées par tranches
-  (`rendreParTranches`, `TRANCHE_PHOTOS`, repère `.suite-photos` suivi par un IntersectionObserver) ; les listes de données
+  (`rendreParTranches`, `TRANCHE_PHOTOS`, repère `.suite-photos` suivi par un IntersectionObserver ; pas de tranche tant que la barre
+  de défilement est tenue, `barreTenue` : sous Windows, tirer au-delà du bout de la barre ramène la liste en haut) ; les listes de données
   (`donneesPhotos`) restent complètes : « Tout sélectionner », Maj + clic et les actions ne dépendent pas de ce qui est affiché.
 - Activités (`ateliers.py`) : bien distinguer l'**activité** (modèle : titre, description, `a_preparer`, documents dans
   `Activités\<Titre>`, ajoutables dès la création — gardés dans `documentsEnAttente` puis envoyés après l'enregistrement)
