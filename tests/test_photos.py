@@ -133,6 +133,7 @@ assert set(par_nom) == {"IMG_0001.JPG", "IMG_0002.JPG", "IMG_0004.JPG", "Capture
 assert [e["nom"] for e in liste["hors_horaires"]] == ["IMG_0003.JPG"]
 assert sorted(par_nom["IMG_0001.JPG"]["proposes"]) == sorted([lea["id"], hugo["id"]])
 assert par_nom["IMG_0002.JPG"]["proposes"] == [lea["id"]]
+assert par_nom["IMG_0001.JPG"]["telephone"], "fichier du dossier iCloud : vient du téléphone"
 assert par_nom["IMG_0004.JPG"]["proposes"] == [lea["id"]]
 assert par_nom["IMG_0006.MP4"]["date"] == "2026-10-19T11:00:00" and par_nom["IMG_0006.MP4"]["genre"] == "video"
 assert par_nom["IMG_0007.JPG"]["proposes"] == [hugo["id"]]
@@ -309,7 +310,9 @@ print("photo de profil d'un enfant")
 
 # Supprimer : à la Corbeille (ici, dossier « corbeille » de l'installation), copies comprises pour une photo rangée.
 corbeille = TEMP / "base" / "corbeille"
-cle = next(e["cle"] for e in photos.lister()["a_trier"] if e["nom"] == "glissee.jpg")
+glissee = next(e for e in photos.lister()["a_trier"] if e["nom"] == "glissee.jpg")
+assert not glissee["telephone"], "fichier déposé dans « À trier » : ne vient pas du téléphone"
+cle = glissee["cle"]
 assert photos.supprimer(cles=[cle]) == {"supprimees": 1, "erreurs": []}
 assert not Path(chemin).exists() and (corbeille / "glissee.jpg").exists()
 r = photos.rangees()["0001"]

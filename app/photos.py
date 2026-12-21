@@ -400,6 +400,7 @@ def lister() -> dict:
         cache = _lire_json(FICHIER_ANALYSE, {})
         par_empreinte = {v.get("empreinte"): k for k, v in index["photos"].items() if v.get("empreinte")}
         racine_photos = parametres.dossier("photos", p)
+        dossier_depot = parametres.dossier("a_trier", p)
         ignorees, remises = set(index["ignorees"]), set(index["remises"])
         a_trier, hors, ignor = [], [], []
         _connus.clear()
@@ -429,6 +430,8 @@ def lister() -> dict:
                 element = {"cle": cle, "nom": chemin.name, "genre": genre(chemin), "date": prise,
                            "date_fichier": fichier_date, "date_du_fichier": bool(info.get("date_du_fichier")),
                            "en_ligne": bool(info.get("en_ligne")),
+                           # Hors du dossier « À trier » : fichier du téléphone (iCloud…), le supprimer l'y supprime aussi.
+                           "telephone": not _dedans(chemin, dossier_depot),
                            "dossier": str(chemin.parent), "proposes": [], "doublon": ""}
                 if str(chemin) in ignorees:
                     ignor.append(element)
