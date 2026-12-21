@@ -2,11 +2,13 @@
   {
     "version": "1.11.20",
     "date": "2026-12-21",
-    "titre": "Vérification sur Pajemploi plus rapide",
+    "titre": "Pajemploi plus rapide, photos plus sûres",
     "nouveautes": [
       "« Vérifier sur Pajemploi » va plus vite : l'application ne parcourt plus les pages du site, elle ouvre seulement la page des bulletins le temps d'être autorisée, puis interroge directement Pajemploi.",
       "Les mois vérifiés il y a plus de trois mois sont retenus : ils ne sont plus redemandés, seuls les mois récents le sont. Le lien « Tout revérifier », sous les boutons, reprend tout l'historique si besoin.",
-      "Tant que la fenêtre Pajemploi reste ouverte, vérifier à nouveau ne recharge aucune page."
+      "Tant que la fenêtre Pajemploi reste ouverte, vérifier à nouveau ne recharge aucune page.",
+      "Supprimer une photo ratée : une fenêtre montre les photos concernées et rappelle que la suppression les retire aussi du téléphone. Un bouton « Supprimer » apparaît aussi quand des photos sont choisies.",
+      "Dans le panneau « À trier », la liste ne remonte plus tout en haut quand on tire la barre de défilement jusqu'en bas pendant que les photos s'ajoutent."
     ]
   },
   {
