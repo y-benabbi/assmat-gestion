@@ -1,11 +1,12 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
-async function api(chemin, donnees) {
+// `discret` : chargement fait en arrière-plan, sans barre ni pastille (la page n'attend pas après lui).
+async function api(chemin, donnees, { discret = false } = {}) {
   const requete = fetch("/api/" + chemin, donnees === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(donnees),
   });
-  const r = await (SANS_INDICATEUR.test(chemin) ? requete : suivreChargement(requete, messageChargement(chemin)));
+  const r = await (discret || SANS_INDICATEUR.test(chemin) ? requete : suivreChargement(requete, messageChargement(chemin)));
   const json = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(json.erreur || r.statusText);
   return json;
@@ -1253,32 +1254,25 @@ async function afficherTableauDeBord() {
   if (!parametresActuels.dossier_principal)
     aFaire.push({ picto: "dossier", categorie: "moi", aller: "fonctionnalites", bouton: "Choisir le dossier",
       texte: "Choisissez le dossier principal", detail: "Bulletins, courriers, photos et activités y seront rangés." });
-  if (modules.photos !== false && parametresActuels.dossier_principal) {
-    const n = await compterPhotos();
-    if (n) aFaire.push({ picto: "appareil", categorie: "familles", aller: "photos", bouton: "Trier les photos",
-      texte: `${n} photo${n > 1 ? "s" : ""} à trier`, detail: "Indiquez quels enfants sont sur chaque photo : l'application les range." });
-  }
   if (!profil.nom || !profil.agrement_numero)
     aFaire.push({ picto: "profil", categorie: "moi", aller: "profil", bouton: "Compléter mon profil",
       texte: "Complétez votre profil (identité, agrément)", detail: "Il sert aux courriers, aux contrats de travail et aux échéances." });
-  // Sans vérification sur Pajemploi, on ne sait pas s'il manque des bulletins : on le dit plutôt que « tout est à jour ».
-  const nonVerifie = modules.bulletins !== false && !etat.bulletins.length;
-  $("#nb-a-faire").textContent = aFaire.length;
-  $("#nb-a-faire").classList.toggle("cache", !aFaire.length);
-  $("#a-faire").classList.toggle("calme", !aFaire.length && !nonVerifie);
-  $("#liste-a-faire").innerHTML = aFaire.length
-    ? aFaire.map((a) => `<li>${pastille(a.picto, a.categorie)}<span class="texte">${echapper(a.texte)}${
-        a.detail ? `<small>${echapper(a.detail)}</small>` : ""}</span>
-        <button class="${a.principal ? "principal" : "secondaire"}" data-aller-vers="${a.aller}"${a.lancer ? ` data-lancer="${a.lancer}"` : ""}>${a.principal ? picto(a.picto) : ""}${a.bouton}</button></li>`).join("")
-    : nonVerifie
-      ? `<li>${pastille("actualiser", "argent")}<span class="texte">Regarder s'il y a de nouveaux bulletins sur Pajemploi<small>Rien d'autre
-        à faire pour l'instant.</small></span>
-        <button class="secondaire" data-aller-vers="bulletins" data-lancer="connecter_et_analyser">${picto("actualiser")}Vérifier sur Pajemploi</button></li>`
-      : `<li>${pastille("coche", "argent")}<span class="texte">Rien d'urgent : tout est à jour.</span></li>`;
-  $$("#liste-a-faire [data-aller-vers]").forEach((b) => b.addEventListener("click", () => {
-    ouvrirOnglet(b.dataset.allerVers);
-    if (b.dataset.lancer) action(b.dataset.lancer);
-  }));
+  // Photos à trier : parcourir les dossiers de photos peut être long ; le tableau de bord n'attend pas, la ligne
+  // s'ajoute quand le nombre est connu (aussitôt s'il l'est déjà).
+  const affichage = ++affichageAccueil;
+  const lignePhotos = (n) => ({ picto: "appareil", categorie: "familles", aller: "photos", bouton: "Trier les photos",
+    texte: `${n} photo${n > 1 ? "s" : ""} à trier`, detail: "Indiquez quels enfants sont sur chaque photo : l'application les range." });
+  const avecPhotos = (n) => {
+    const liste = aFaire.filter((a) => a.aller !== "photos");
+    const avant = liste.findIndex((a) => a.aller === "profil");      // juste avant « Compléter mon profil »
+    if (n) liste.splice(avant < 0 ? liste.length : avant, 0, lignePhotos(n));
+    return liste;
+  };
+  if (modules.photos !== false && parametresActuels.dossier_principal) {
+    const deja = donneesPhotos?.a_trier.length || 0;
+    compterPhotos().then((n) => { if (affichage === affichageAccueil && n !== deja) afficherAFaire(avecPhotos(n)); });
+    afficherAFaire(avecPhotos(deja));
+  } else afficherAFaire(aFaire);
 
   salutation(profil);
   statsAccueil(r, ech, contrats);
@@ -1301,6 +1295,30 @@ async function afficherTableauDeBord() {
     }
   }
   await tuile;
+}
+
+// Liste « À faire » du tableau de bord (refaite quand le nombre de photos à trier arrive).
+let affichageAccueil = 0;
+function afficherAFaire(aFaire) {
+  const modules = parametresActuels.modules || {};
+  // Sans vérification sur Pajemploi, on ne sait pas s'il manque des bulletins : on le dit plutôt que « tout est à jour ».
+  const nonVerifie = modules.bulletins !== false && !etat.bulletins.length;
+  $("#nb-a-faire").textContent = aFaire.length;
+  $("#nb-a-faire").classList.toggle("cache", !aFaire.length);
+  $("#a-faire").classList.toggle("calme", !aFaire.length && !nonVerifie);
+  $("#liste-a-faire").innerHTML = aFaire.length
+    ? aFaire.map((a) => `<li>${pastille(a.picto, a.categorie)}<span class="texte">${echapper(a.texte)}${
+        a.detail ? `<small>${echapper(a.detail)}</small>` : ""}</span>
+        <button class="${a.principal ? "principal" : "secondaire"}" data-aller-vers="${a.aller}"${a.lancer ? ` data-lancer="${a.lancer}"` : ""}>${a.principal ? picto(a.picto) : ""}${a.bouton}</button></li>`).join("")
+    : nonVerifie
+      ? `<li>${pastille("actualiser", "argent")}<span class="texte">Regarder s'il y a de nouveaux bulletins sur Pajemploi<small>Rien d'autre
+        à faire pour l'instant.</small></span>
+        <button class="secondaire" data-aller-vers="bulletins" data-lancer="connecter_et_analyser">${picto("actualiser")}Vérifier sur Pajemploi</button></li>`
+      : `<li>${pastille("coche", "argent")}<span class="texte">Rien d'urgent : tout est à jour.</span></li>`;
+  $$("#liste-a-faire [data-aller-vers]").forEach((b) => b.addEventListener("click", () => {
+    ouvrirOnglet(b.dataset.allerVers);
+    if (b.dataset.lancer) action(b.dataset.lancer);
+  }));
 }
 
 // « Bonjour Marie » (prénom du profil) et initiale dans l'en-tête.
@@ -1639,7 +1657,7 @@ $("#annee-impots").addEventListener("change", (e) => afficherImpots(e.target.val
 
 // Barèmes affichés dans « À propos ».
 async function afficherBaremes() {
-  const b = await api("bareme").catch(() => null);
+  const b = await api("bareme", undefined, { discret: true }).catch(() => null);
   if (!b) return;
   $("#bareme-smic").innerHTML = `<thead><tr><th>Depuis le</th><th>Montant</th></tr></thead>
     <tbody>${[...b.smic].reverse().map((s) => `<tr><td>${dateFr(s.depuis)}</td><td>${euros(s.montant, 2)}</td></tr>`).join("")}</tbody>`;
@@ -3531,10 +3549,25 @@ function badgePhotos() {
   $("#badge-photos").classList.toggle("cache", !n);
 }
 
+// Lecture des photos partagée : le tableau de bord (nombre à trier), le préchargement et la rubrique Photos utilisent la
+// même requête au lieu de parcourir deux fois les dossiers. Une lecture partie avant un changement fait dans la page
+// (ranger, supprimer…) n'est plus partagée : elle est périmée. `discret` : sans barre de chargement.
+let lectureCommune = null;
+function lirePhotos(discret) {
+  if (!lectureCommune || lectureCommune.changements !== changementsPhotos) {
+    const l = { changements: changementsPhotos };
+    l.promesse = api("photos", undefined, { discret: true }).finally(() => { if (lectureCommune === l) lectureCommune = null; });
+    lectureCommune = l;
+  }
+  return discret ? lectureCommune.promesse : suivreChargement(lectureCommune.promesse, "Lecture des photos…");
+}
+
+// Nombre de photos à trier, lu en arrière-plan ; garde la liste pour que la rubrique Photos s'affiche tout de suite.
 async function compterPhotos() {
-  const d = await api("photos").catch(() => null);
-  if (d) { donneesPhotos = d; badgePhotos(); }
-  return d?.a_trier.length || 0;
+  const changements = changementsPhotos;
+  const d = await lirePhotos(true).catch(() => null);
+  if (d && !enAttentePhotos && changements === changementsPhotos) { donneesPhotos = d; badgePhotos(); }
+  return donneesPhotos?.a_trier.length || 0;
 }
 
 const enfantPar = (id) => donneesPhotos?.enfants.find((e) => e.id === id);
@@ -3626,16 +3659,24 @@ function grouper(liste) {
   return res;
 }
 
-async function afficherPhotos() {
+// Ouverture de la rubrique : les photos déjà lues (au démarrage, en arrière-plan) s'affichent tout de suite, puis sont
+// relues sans barre de chargement. Sans liste en mémoire, ou avec le bouton « Actualiser », la lecture se voit.
+async function afficherPhotos({ discret = false } = {}) {
   if (enAttentePhotos) return;          // relue quand les déplacements en cours seront finis
-  // Premier affichage : les dossiers de photos sont parcourus (dates, doublons), ce qui peut prendre du temps.
-  if (!$("#grille-rangees").children.length) ["#grille-rangees", "#groupes-a-trier"].forEach((z) => ($(z).innerHTML = attenteHtml("Lecture des photos…")));
+  const premier = !$("#grille-rangees").children.length;
+  if (premier && donneesPhotos) { remplirPhotos(donneesPhotos); discret = true; }
+  // Premier affichage sans rien en mémoire : les dossiers sont parcourus (dates, doublons), ce qui peut prendre du temps.
+  else if (premier) ["#grille-rangees", "#groupes-a-trier"].forEach((z) => ($(z).innerHTML = attenteHtml("Lecture des photos…")));
   const changements = changementsPhotos, lecture = ++lecturePhotos;
-  const [d, at] = await Promise.all([api("photos").catch((e) => { alert(e.message); return null; }),
-    api("ateliers").catch(() => ({ activites: [] }))]);
+  const [d, at] = await Promise.all([lirePhotos(discret).catch((e) => { if (!discret) alert(e.message); return null; }),
+    api("ateliers", undefined, { discret }).catch(() => ({ activites: activitesConnues }))]);
   if (!d || enAttentePhotos || changements !== changementsPhotos || lecture !== lecturePhotos) return;
-  donneesPhotos = d;
   activitesConnues = at.activites || [];
+  remplirPhotos(d);
+}
+
+function remplirPhotos(d) {
+  donneesPhotos = d;
   const cles = new Set([...d.a_trier, ...d.hors_horaires, ...d.ignorees].map((e) => e.cle));
   [selTri, selHors, selIgnorees].forEach((sel) => [...sel].forEach((c) => cles.has(c) || sel.delete(c)));
   const numeros = new Set(d.rangees.map((r) => r.numero));
@@ -5087,10 +5128,21 @@ async function afficherNotesDisponibles(locale, distante) {
   $("#carte-nouvelle-version").classList.remove("cache");
 }
 
-chargerParametres().then(afficherTableauDeBord).catch((e) => console.error(e)).finally(finDemarrage);
-afficherPrincipal();
-afficherNotes();
-afficherBaremes();
+// Au démarrage, seulement ce qu'affiche le tableau de bord. Le reste (rubriques Photos et Activités, À propos,
+// dossier principal) se charge ensuite en arrière-plan, sans barre de chargement : la rubrique s'ouvre alors tout de suite.
+chargerParametres().then(afficherTableauDeBord).catch((e) => console.error(e)).finally(() => {
+  finDemarrage();
+  setTimeout(prechargerRubriques, 1000);
+});
+function prechargerRubriques() {
+  const modules = parametresActuels.modules || {};
+  afficherPrincipal();
+  afficherNotes();
+  afficherBaremes();
+  if (modules.photos !== false || modules.ateliers !== false)
+    api("ateliers", undefined, { discret: true }).then((r) => { if (!activitesConnues.length) activitesConnues = r.activites || []; }).catch(() => {});
+  if (modules.photos !== false && parametresActuels.dossier_principal && !donneesPhotos) compterPhotos();
+}
 verifierVersion();
 rafraichir();
 const minuterieEtat = setInterval(rafraichir, 1500);

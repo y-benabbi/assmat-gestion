@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.11.19",
+    "date": "2026-12-21",
+    "titre": "Ouverture plus rapide",
+    "nouveautes": [
+      "L'application s'ouvre plus vite : au démarrage, elle ne charge plus que ce qu'affiche le tableau de bord. La lecture des photos se fait ensuite en arrière-plan, sans barre de chargement ; la ligne « photos à trier » apparaît dès que le nombre est connu.",
+      "La rubrique Photos s'affiche tout de suite, sans second chargement : elle réutilise la lecture faite à l'ouverture, puis se met à jour discrètement.",
+      "Les pages « À propos » et le dossier principal des Paramètres se préparent aussi en arrière-plan."
+    ]
+  },
+  {
     "version": "1.11.18",
     "date": "2026-12-21",
     "titre": "Imprimer des bulletins de salaire",
